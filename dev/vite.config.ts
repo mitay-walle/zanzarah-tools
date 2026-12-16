@@ -34,8 +34,7 @@ function legacyRuntime(): Plugin {
       if (id !== '\0' + name) return
       const registrations = ['components', 'systems', 'three'].flatMap(folder =>
         readdirSync(join(repo, 'src', folder)).sort()
-          .filter(file => file.endsWith('.js') && file !== 'index.js' &&
-            !['systems/loader.js', 'components/gui-scene.js', 'components/gui-main.js'].includes(folder + '/' + file))
+          .filter(file => file.endsWith('.js'))
           .map(file => 'import "./src/' + folder + '/' + file + '"')
       )
       const result = await build({

@@ -2,7 +2,6 @@
   "name": "zanzarah-tools",
   "version": "1.0.0",
   "description": "A set of various zanzarah modelling tools",
-  "main": "index.js",
   "directories": {
     "doc": "docs"
   },
@@ -43,10 +42,9 @@
     "xo": "^0.18.2"
   },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test --env=jsdom",
-    "eject": "react-scripts eject",
+    "start": "npm --prefix dev run editor",
+    "build": "npm --prefix dev run build",
+    "portable": "Studio\\build.cmd",
     "lint": "xo"
   },
   "keywords": [

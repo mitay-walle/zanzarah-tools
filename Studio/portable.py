@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as work:
                     z.write(file,'runtime/workspace/'+folder+'/'+file.name)
         z.write(stage/'server.cjs','runtime/IDE/mcp.cjs')
         for f in (base/'IDE').iterdir():
-            if f.name not in ('assets.cjs','launch.cjs','mcp.cjs','check.cjs','package.json','package-lock.json') and f.is_file() and f.suffix in ('.js','.cjs','.html','.css','.txt','.json') and '.test.' not in f.name:
+            if f.name not in ('assets.cjs','profiler.html','launch.cjs','mcp.cjs','check.cjs','package.json','package-lock.json') and f.is_file() and f.suffix in ('.js','.cjs','.html','.css','.txt','.json') and '.test.' not in f.name:
                 z.write(f,'runtime/IDE/'+f.name)
         z.write(dev/'editor/profiler.html','runtime/IDE/profiler.html')
         monitor = subprocess.check_output(['node','-e',"process.stdout.write(require('node:module').stripTypeScriptTypes(require('fs').readFileSync('profiler.ts','utf8')))"],cwd=dev)
@@ -80,6 +80,7 @@ with tempfile.TemporaryDirectory() as work:
         z.write(stage/'Studio.exe','Studio.exe')
     data=(stage/'Studio.zip').read_bytes()
     with ZipFile(stage/'Studio.zip') as check:
+        if len(check.namelist()) != len(set(check.namelist())): raise ValueError('Duplicate ZIP entry')
         if check.testzip(): raise ValueError('Damaged package')
         print(len(check.namelist()),len(data),hashlib.sha256(data).hexdigest())
     with tempfile.NamedTemporaryFile(dir=target.parent,delete=False) as t:
