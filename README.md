@@ -6,13 +6,24 @@ Extract the portable ZIP outside the game folder. Keep `runtime` next to `Studio
 
 Edit scenes, NPC scripts, fairy records, translations and UI layouts. Inspect assets and particle effects in the 3D workspace.
 
-<a href="images/Studio-Dev-Overview.png"><img width="420" src="images/Studio-Dev-Overview.png" alt="Scene editor"></a>
-<a href="images/Studio-owl22.png"><img width="420" src="images/Studio-owl22.png" alt="Script diagnostics"></a>
-<a href="images/Studio-Database.png"><img width="420" src="images/Studio-Database.png" alt="Fairy database"></a>
-<a href="images/Studio-Window.png"><img width="420" src="images/Studio-Window.png" alt="Window designer"></a>
-<a href="images/Studio-Localization.png"><img width="420" src="images/Studio-Localization.png" alt="Localization editor"></a>
-<a href="images/Studio-Dev-Browser.png"><img width="420" src="images/Studio-Dev-Browser.png" alt="Asset browser"></a>
-<a href="images/Studio-Dev-Particles.png"><img width="420" src="images/Studio-Dev-Particles.png" alt="Particle editor"></a>
+<a href="images/Studio-Dev-Overview.png"><img width="100%" src="images/Studio-Dev-Overview.png" alt="Scene editor"></a>
+
+<details>
+<summary>More Studio screenshots</summary>
+
+<a href="images/Studio-owl22.png"><img width="100%" src="images/Studio-owl22.png" alt="Script diagnostics"></a>
+
+<a href="images/Studio-Database.png"><img width="100%" src="images/Studio-Database.png" alt="Fairy database"></a>
+
+<a href="images/Studio-Window.png"><img width="100%" src="images/Studio-Window.png" alt="Window designer"></a>
+
+<a href="images/Studio-Localization.png"><img width="100%" src="images/Studio-Localization.png" alt="Localization editor"></a>
+
+<a href="images/Studio-Dev-Browser.png"><img width="100%" src="images/Studio-Dev-Browser.png" alt="Asset browser"></a>
+
+<a href="images/Studio-Dev-Particles.png"><img width="100%" src="images/Studio-Dev-Particles.png" alt="Particle editor"></a>
+
+</details>
 
 [Studio sources](Studio/) · [Modding Tools](https://github.com/mitay-walle/zanzarah-modding-tools)
 
