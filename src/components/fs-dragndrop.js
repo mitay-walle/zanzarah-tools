@@ -50,11 +50,17 @@ AFRAME.registerComponent('fs-dragndrop', {
   },
 
   handleDragOver(event) {
+    if (!Array.from(event.dataTransfer.types).includes('Files')) {
+      return;
+    }
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
   },
 
   handleDrop(event) {
+    if (!Array.from(event.dataTransfer.types).includes('Files')) {
+      return;
+    }
     event.preventDefault();
     const { components } = this.el;
     const zipFS = components['fs-zip'];
@@ -70,11 +76,15 @@ AFRAME.registerComponent('fs-dragndrop', {
         continue;
       }
       const file = item.getAsFile();
-      if (zipFS && path.extname(file.name) === '.zip') {
+      if (!file) {
+        continue;
+      }
+      if (zipFS && path.extname(file.name).toLowerCase() === '.zip') {
         zipFS.addArchive(readFile(file, 'arraybuffer')
           .then(data => new JSZip().loadAsync(data)));
         continue;
       }
+      this.files = this.files.filter(existing => existing.name !== file.name);
       this.files.push(file);
       newFiles.push(file);
     }

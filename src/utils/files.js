@@ -30,10 +30,14 @@ exports.readFile = (file, type = 'text') => (
   })
 );
 
-exports.saveFile = (data, typeSet, fileName, mimeType) => {
+exports.serialize = (data, typeSet) => {
   const binary = new jBinary(JSON.stringify(data).length, typeSet);
   const bytesWritten = binary.writeAll(data);
-  const buffer = binary.view.buffer.slice(0, bytesWritten);
+  return binary.view.buffer.slice(0, bytesWritten);
+};
+
+exports.saveFile = (data, typeSet, fileName, mimeType) => {
+  const buffer = exports.serialize(data, typeSet);
   const blob = new Blob([buffer], { type: mimeType });
   FileSaver.saveAs(blob, fileName);
 };

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="../../public/favicon.ico">
+    <title>Zanzarah Studio</title>
+  </head>
+  <body>
+    <main id="studio">
+      <header id="tools" class="studio-header"></header>
+      <div id="dock"></div>
+      <footer id="status"></footer>
+    </main>
+    <div id="root"></div>
+    <div id="render-tools" class="render-panel" popover>
+        <h3>Rendering</h3>
+        <div id="scene-state"></div>
+        <label class="row">View
+          <select id="view">
+            <option value="color">Scene color</option>
+            <option value="unlit">Unlit</option>
+            <option value="depth">Scene depth</option>
+          </select>
+        </label>
+        <label class="row">Depth range <input id="range" type="range" min="1" max="200" value="30"><output id="distance">30 m</output></label>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

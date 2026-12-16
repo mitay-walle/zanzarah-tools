@@ -63,6 +63,7 @@ AFRAME.registerComponent('z-debug', {
           return;
         }
         const helper = new THREE.SkeletonHelper(obj);
+        helper.userData.editorOverlay = true;
         this.skeletonHelpers.push(helper);
         this.scene.add(helper);
       });

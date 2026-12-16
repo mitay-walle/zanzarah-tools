@@ -17,3 +17,8 @@ node_modules
 .AppleDouble
 .LSOverride
 ._*
+
+/dist/
+/dev/editor/.env.local
+/ZanZarah-Studio-*.zip
+__pycache__/

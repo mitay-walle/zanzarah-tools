@@ -40,6 +40,6 @@ AFRAME.registerComponent('bsp-model', {
         model: bspModel,
         meta,
       });
-    });
+    }, undefined, err => el.emit('model-error', {message: String(err)}));
   },
 });

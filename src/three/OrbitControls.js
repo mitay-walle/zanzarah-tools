@@ -38,13 +38,13 @@ THREE.OrbitControls = function (object, domElement) {
 
   // How far you can orbit vertically, upper and lower limits.
   // Range is 0 to Math.PI radians.
-  this.minPolarAngle = 0; // radians
-  this.maxPolarAngle = Math.PI; // radians
+  this.minPolarAngle = 0; // Radians
+  this.maxPolarAngle = Math.PI; // Radians
 
   // How far you can orbit horizontally, upper and lower limits.
   // If set, must be a sub-interval of the interval [ - Math.PI, Math.PI ].
-  this.minAzimuthAngle = -Infinity; // radians
-  this.maxAzimuthAngle = Infinity; // radians
+  this.minAzimuthAngle = -Infinity; // Radians
+  this.maxAzimuthAngle = Infinity; // Radians
 
   // Set to true to enable damping (inertia)
   // If damping is enabled, you must call controls.update() in your animation loop
@@ -62,7 +62,7 @@ THREE.OrbitControls = function (object, domElement) {
 
   // Set to false to disable panning
   this.enablePan = true;
-  this.keyPanSpeed = 7.0;	// pixels moved per arrow key push
+  this.keyPanSpeed = 7.0;	// Pixels moved per arrow key push
 
   // Set to true to automatically rotate around the target
   // If auto-rotate is enabled, you must call controls.update() in your animation loop
@@ -78,7 +78,7 @@ THREE.OrbitControls = function (object, domElement) {
   // Mouse buttons
   this.mouseButtons = { ORBIT: THREE.MOUSE.LEFT, ZOOM: THREE.MOUSE.MIDDLE, PAN: THREE.MOUSE.RIGHT };
 
-  // for reset
+  // For reset
   this.target0 = this.target.clone();
   this.position0 = this.object.position.clone();
   this.zoom0 = this.object.zoom;
@@ -108,11 +108,11 @@ THREE.OrbitControls = function (object, domElement) {
     state = STATE.NONE;
   };
 
-  // this method is exposed, but perhaps it would be better if we can make it private...
+  // This method is exposed, but perhaps it would be better if we can make it private...
   this.update = (function () {
     const offset = new THREE.Vector3();
 
-    // so camera.up is the orbit axis
+    // So camera.up is the orbit axis
     const quat = new THREE.Quaternion().setFromUnitVectors(object.up, new THREE.Vector3(0, 1, 0));
     const quatInverse = quat.clone().inverse();
 
@@ -124,10 +124,10 @@ THREE.OrbitControls = function (object, domElement) {
 
       offset.copy(position).sub(scope.target);
 
-      // rotate offset to "y-axis-is-up" space
+      // Rotate offset to "y-axis-is-up" space
       offset.applyQuaternion(quat);
 
-      // angle from z-axis around y-axis
+      // Angle from z-axis around y-axis
       spherical.setFromVector3(offset);
 
       if (scope.autoRotate && state === STATE.NONE) {
@@ -137,25 +137,25 @@ THREE.OrbitControls = function (object, domElement) {
       spherical.theta += sphericalDelta.theta;
       spherical.phi += sphericalDelta.phi;
 
-      // restrict theta to be between desired limits
+      // Restrict theta to be between desired limits
       spherical.theta = Math.max(scope.minAzimuthAngle, Math.min(scope.maxAzimuthAngle, spherical.theta));
 
-      // restrict phi to be between desired limits
+      // Restrict phi to be between desired limits
       spherical.phi = Math.max(scope.minPolarAngle, Math.min(scope.maxPolarAngle, spherical.phi));
 
       spherical.makeSafe();
 
       spherical.radius *= scale;
 
-      // restrict radius to be between desired limits
+      // Restrict radius to be between desired limits
       spherical.radius = Math.max(scope.minDistance, Math.min(scope.maxDistance, spherical.radius));
 
-      // move target to panned location
+      // Move target to panned location
       scope.target.add(panOffset);
 
       offset.setFromSpherical(spherical);
 
-      // rotate offset back to "camera-up-vector-is-up" space
+      // Rotate offset back to "camera-up-vector-is-up" space
       offset.applyQuaternion(quatInverse);
 
       position.copy(scope.target).add(offset);
@@ -172,7 +172,7 @@ THREE.OrbitControls = function (object, domElement) {
       scale = 1;
       panOffset.set(0, 0, 0);
 
-      // update condition is:
+      // Update condition is:
       // min(camera displacement, camera rotation in radians)^2 > EPS
       // using small-angle approximation cos(x/2) = 1 - x^2 / 8
 
@@ -206,7 +206,7 @@ THREE.OrbitControls = function (object, domElement) {
 
     window.removeEventListener('keydown', onKeyDown, false);
 
-    // scope.dispatchEvent( { type: 'dispose' } ); // should this be added here?
+    // Disposal does not dispatch an event.
   };
 
   //
@@ -225,7 +225,7 @@ THREE.OrbitControls = function (object, domElement) {
 
   const EPS = 0.000001;
 
-  // current position in spherical coordinates
+  // Current position in spherical coordinates
   const spherical = new THREE.Spherical();
   const sphericalDelta = new THREE.Spherical();
 
@@ -265,7 +265,7 @@ THREE.OrbitControls = function (object, domElement) {
     const v = new THREE.Vector3();
 
     return function panLeft(distance, objectMatrix) {
-      v.setFromMatrixColumn(objectMatrix, 0); // get X column of objectMatrix
+      v.setFromMatrixColumn(objectMatrix, 0); // Get X column of objectMatrix
       v.multiplyScalar(-distance);
 
       panOffset.add(v);
@@ -276,14 +276,14 @@ THREE.OrbitControls = function (object, domElement) {
     const v = new THREE.Vector3();
 
     return function panUp(distance, objectMatrix) {
-      v.setFromMatrixColumn(objectMatrix, 1); // get Y column of objectMatrix
+      v.setFromMatrixColumn(objectMatrix, 1); // Get Y column of objectMatrix
       v.multiplyScalar(distance);
 
       panOffset.add(v);
     };
   })();
 
-  // deltaX and deltaY are in pixels; right and down are positive
+  // DeltaX and deltaY are in pixels; right and down are positive
   const pan = (function () {
     const offset = new THREE.Vector3();
 
@@ -291,23 +291,23 @@ THREE.OrbitControls = function (object, domElement) {
       const element = scope.domElement === document ? scope.domElement.body : scope.domElement;
 
       if (scope.object instanceof THREE.PerspectiveCamera) {
-        // perspective
+        // Perspective
         const position = scope.object.position;
         offset.copy(position).sub(scope.target);
         let targetDistance = offset.length();
 
-        // half of the fov is center to top of screen
+        // Half of the fov is center to top of screen
         targetDistance *= Math.tan((scope.object.fov / 2) * Math.PI / 180.0);
 
-        // we actually don't use screenWidth, since perspective camera is fixed to screen height
+        // We actually don't use screenWidth, since perspective camera is fixed to screen height
         panLeft(2 * deltaX * targetDistance / element.clientHeight, scope.object.matrix);
         panUp(2 * deltaY * targetDistance / element.clientHeight, scope.object.matrix);
       } else if (scope.object instanceof THREE.OrthographicCamera) {
-        // orthographic
+        // Orthographic
         panLeft(deltaX * (scope.object.right - scope.object.left) / scope.object.zoom / element.clientWidth, scope.object.matrix);
         panUp(deltaY * (scope.object.top - scope.object.bottom) / scope.object.zoom / element.clientHeight, scope.object.matrix);
       } else {
-        // camera neither orthographic nor perspective
+        // Camera neither orthographic nor perspective
         console.warn('WARNING: OrbitControls.js encountered an unknown camera type - pan disabled.');
         scope.enablePan = false;
       }
@@ -362,10 +362,10 @@ THREE.OrbitControls = function (object, domElement) {
 
     const element = scope.domElement === document ? scope.domElement.body : scope.domElement;
 
-    // rotating across whole screen goes 360 degrees around
+    // Rotating across whole screen goes 360 degrees around
     rotateLeft(2 * Math.PI * rotateDelta.x / element.clientWidth * scope.rotateSpeed);
 
-    // rotating up and down along whole screen attempts to go 360, but limited to 180
+    // Rotating up and down along whole screen attempts to go 360, but limited to 180
     rotateUp(2 * Math.PI * rotateDelta.y / element.clientHeight * scope.rotateSpeed);
 
     rotateStart.copy(rotateEnd);
@@ -462,10 +462,10 @@ THREE.OrbitControls = function (object, domElement) {
 
     const element = scope.domElement === document ? scope.domElement.body : scope.domElement;
 
-    // rotating across whole screen goes 360 degrees around
+    // Rotating across whole screen goes 360 degrees around
     rotateLeft(2 * Math.PI * rotateDelta.x / element.clientWidth * scope.rotateSpeed);
 
-    // rotating up and down along whole screen attempts to go 360, but limited to 180
+    // Rotating up and down along whole screen attempts to go 360, but limited to 180
     rotateUp(2 * Math.PI * rotateDelta.y / element.clientHeight * scope.rotateSpeed);
 
     rotateStart.copy(rotateEnd);
@@ -602,7 +602,7 @@ THREE.OrbitControls = function (object, domElement) {
 
     handleMouseWheel(event);
 
-    scope.dispatchEvent(startEvent); // not sure why these are here...
+    scope.dispatchEvent(startEvent); // Not sure why these are here...
     scope.dispatchEvent(endEvent);
   }
 
@@ -621,7 +621,7 @@ THREE.OrbitControls = function (object, domElement) {
 
     switch (event.touches.length) {
 
-      case 1:	// one-fingered touch: rotate
+      case 1:	// One-fingered touch: rotate
 
         if (scope.enableRotate === false) {
           return;
@@ -631,7 +631,7 @@ THREE.OrbitControls = function (object, domElement) {
         state = STATE.TOUCH_ROTATE;
         break;
 
-      case 2:	// two-fingered touch: dolly
+      case 2:	// Two-fingered touch: dolly
 
         if (scope.enableZoom === false) {
           return;
@@ -641,7 +641,7 @@ THREE.OrbitControls = function (object, domElement) {
         state = STATE.TOUCH_DOLLY;
         break;
 
-      case 3: // three-fingered touch: pan
+      case 3: // Three-fingered touch: pan
 
         if (scope.enablePan === false) {
           return;
@@ -670,38 +670,38 @@ THREE.OrbitControls = function (object, domElement) {
 
     switch (event.touches.length) {
 
-      case 1: // one-fingered touch: rotate
+      case 1: // One-fingered touch: rotate
 
         if (scope.enableRotate === false) {
           return;
         }
         if (state !== STATE.TOUCH_ROTATE) {
           return;
-        } // is this needed?...
+        } // Is this needed?...
 
         handleTouchMoveRotate(event);
         break;
 
-      case 2: // two-fingered touch: dolly
+      case 2: // Two-fingered touch: dolly
 
         if (scope.enableZoom === false) {
           return;
         }
         if (state !== STATE.TOUCH_DOLLY) {
           return;
-        } // is this needed?...
+        } // Is this needed?...
 
         handleTouchMoveDolly(event);
         break;
 
-      case 3: // three-fingered touch: pan
+      case 3: // Three-fingered touch: pan
 
         if (scope.enablePan === false) {
           return;
         }
         if (state !== STATE.TOUCH_PAN) {
           return;
-        } // is this needed?...
+        } // Is this needed?...
 
         handleTouchMovePan(event);
         break;
@@ -737,7 +737,7 @@ THREE.OrbitControls = function (object, domElement) {
 
   window.addEventListener('keydown', onKeyDown, false);
 
-  // force an update at start
+  // Force an update at start
   this.update();
 };
 

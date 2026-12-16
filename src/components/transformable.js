@@ -21,6 +21,7 @@ AFRAME.registerComponent('transformable', {
   remove() {
     const { sceneEl: { object3D } } = this.el;
     if (this.controls) {
+      this.controls.dispose();
       this.controls.detach();
       object3D.remove(this.controls);
     }
@@ -37,12 +38,16 @@ AFRAME.registerComponent('transformable', {
       sceneEl.camera, sceneEl.renderer.domElement
     );
     this.controls.setMode(Modes[0]);
+    this.controls.addEventListener('mouseDown', () => this.el.emit('transform-start'));
+    this.controls.addEventListener('mouseUp', () => this.el.emit('transform-end'));
+    this.controls.userData.editorOverlay = true;
     this.controls.attach(this.el.object3D);
     this.controls.addEventListener('objectChange', () => {
       // Sync with components
       const { object3D } = this.el;
       this.el.setAttribute('position', object3D.position);
-      this.el.setAttribute('rotation', object3D.rotation.toArray()
+      this.el.setAttribute('scale', object3D.scale);
+      this.el.setAttribute('rotation', object3D.rotation.toArray().slice(0, 3)
         .map(THREE.Math.radToDeg)
         .join(' ')
       );
@@ -54,6 +59,7 @@ AFRAME.registerComponent('transformable', {
     if (state !== 'selected' || !this.controls) {
       return;
     }
+    this.controls.dispose();
     this.controls.detach();
     const { sceneEl: { object3D } } = this.el;
     object3D.remove(this.controls);

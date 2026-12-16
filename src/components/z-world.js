@@ -1,9 +1,8 @@
 import AFRAME from 'aframe/src';
 
+import { GuiMethods } from './gui-entity-editor';
 import { bind } from 'utils/components';
 import { CommonPaths } from 'utils/paths';
-
-import { GuiMethods } from './gui-entity-editor';
 
 AFRAME.registerComponent('z-world', {
   dependencies: ['z-entity'],

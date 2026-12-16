@@ -1,19 +1,19 @@
 const jBinary = require('jbinary');
 
 const {
+  LightTypes,
+  TriggerTypes,
+  EffectTypes,
+  EffectTypesV2,
+} = require('./zanzarah-scene-constants');
+
+const {
   Hex,
   Switch,
   DumpContext,
   DynamicArray,
   DynamicString,
 } = require('utils/jbinary');
-
-const {
-  LightTypes,
-  TriggerTypes,
-  EffectTypes,
-  EffectTypesV2,
-} = require('./zanzarah-scene-constants');
 
 exports.typeSet = {
   'jBinary.all': 'Scene',

@@ -14,7 +14,12 @@ AFRAME.registerSystem('selectable', {
     this.entities.push(entity);
     return () => {
       const index = this.entities.indexOf(entity);
-      this.entities.splice(index, 1);
+      if (this.selected === entity) {
+        this.unselect();
+      }
+      if (index >= 0) {
+        this.entities.splice(index, 1);
+      }
     };
   },
 
@@ -41,6 +46,7 @@ AFRAME.registerSystem('selectable', {
     this.unselect();
     this.selected = entity;
     this.selected.addState('selected');
+    this.sceneEl.emit('selection-changed', { entity });
   },
   unselect() {
     if (!this.selected) {
@@ -48,5 +54,6 @@ AFRAME.registerSystem('selectable', {
     }
     this.selected.removeState('selected');
     this.selected = null;
+    this.sceneEl.emit('selection-changed', { entity: null });
   },
 });

@@ -36,6 +36,6 @@ AFRAME.registerComponent('dff-model', {
       this.model = dffModel;
       el.setObject3D('mesh', dffModel);
       el.emit('model-loaded', {format: 'dff', model: dffModel});
-    });
+    }, undefined, err => el.emit('model-error', {message: String(err)}));
   },
 });

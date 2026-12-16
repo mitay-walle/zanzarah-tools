@@ -2,7 +2,7 @@ const IgnoreProps = ['__self', '__source'];
 
 export const dom = (name, props, ...children) => {
   const element = document.createElement(name);
-  for (const [ key, value ] of Object.entries(props)) {
+  for (const [ key, value ] of Object.entries(props || {})) {
     if (IgnoreProps.includes(key)) {
       continue;
     }

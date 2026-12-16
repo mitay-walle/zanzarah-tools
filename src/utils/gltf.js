@@ -60,7 +60,7 @@ const toDataUri = (buffer, mimeType = 'application/octet-stream') => (
   `data:${mimeType};base64,${buffer.toString('base64')}`
 );
 
-// TODO: Make this builder browser-friendly
+// This builder relies on Node buffers.
 
 exports.GLTFBuilder = class GLTFBuilder {
   constructor(generator) {

@@ -28,12 +28,14 @@ AFRAME.registerComponent('z-light', {
           new THREE.Vector3(1, 0, 0),
           new THREE.Vector3(0, 0, 0),
           1,
-          0xFFFFFF,
+          this.el.components['z-entity'].getMarkerColor(),
           0.4,
           0.3
         );
         arrow.cone.material.wireframe = true;
+        arrow.userData.editorOverlay = true;
         this.el.setObject3D('mesh', arrow);
+        this.el.components['z-entity'].refreshOpacity();
         break;
       }
       default:

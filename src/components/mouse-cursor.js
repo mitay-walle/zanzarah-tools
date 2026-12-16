@@ -93,7 +93,7 @@ AFRAME.registerComponent('mouse-cursor', {
       return;
     }
 
-    /* check if mouse position has updated */
+    /* Check if mouse position has updated */
     if (this.__lastMousePosition) {
       const defX = Math.abs(this.__mouseDownPosition.x - this.__lastMousePosition.x);
       const defY = Math.abs(this.__mouseDownPosition.y - this.__lastMousePosition.y);
@@ -182,7 +182,8 @@ AFRAME.registerComponent('mouse-cursor', {
     this.__mouseDownPosition = this.getMousePosition(evt);
   },
   resetMousePosition() {
-    this.__mouseDownPosition = this.__lastMousePosition = null;
+    this.__lastMousePosition = null;
+    this.__mouseDownPosition = null;
   },
 
   getChildren(object3D) {
@@ -203,8 +204,8 @@ AFRAME.registerComponent('mouse-cursor', {
     const { __raycaster, __mouse } = this;
     const camera = this.el.getObject3D('camera');
 
-    /* find intersections */
-    __raycaster.setFromCamera(__mouse, camera); /* this somehow gets error so did the below */
+    /* Find intersections */
+    __raycaster.setFromCamera(__mouse, camera); /* This somehow gets error so did the below */
     // __raycaster.ray.origin.setFromMatrixPosition(camera.matrixWorld);
     // __raycaster.ray.direction.set(__mouse.x, __mouse.y, 0.5).unproject(camera).sub(__raycaster.ray.origin).normalize();
 
@@ -212,7 +213,7 @@ AFRAME.registerComponent('mouse-cursor', {
     const children = this.getAllChildren();
     const intersects = __raycaster.intersectObjects(children);
 
-    /* get the closest three obj */
+    /* Get the closest three obj */
     const intersection = intersects.find(item => (
       item.object.parent.visible
     ));
@@ -220,9 +221,9 @@ AFRAME.registerComponent('mouse-cursor', {
       this.clearIntersectedObjects();
       return;
     }
-    /* get the entity */
+    /* Get the entity */
     const { el } = intersection.object.parent;
-    /* only updates if the object is not the activated object */
+    /* Only updates if the object is not the activated object */
     if (this.__intersectedEl === el) {
       return;
     }

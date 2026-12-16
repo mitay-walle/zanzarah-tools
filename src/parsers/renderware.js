@@ -2,6 +2,15 @@ const jBinary = require('jbinary');
 const debug = require('debug')('app:parsers:renderware');
 
 const {
+  SectionTypes,
+  GeometryFlags,
+  WorldFlags,
+  FilterModes,
+  AddressModes,
+  FaceTypes,
+} = require('./renderware-constants');
+
+const {
   Hex,
   Tap,
   ChildChunk,
@@ -11,15 +20,6 @@ const {
   SanitizedString,
   BitFlags,
 } = require('utils/jbinary');
-
-const {
-  SectionTypes,
-  GeometryFlags,
-  WorldFlags,
-  FilterModes,
-  AddressModes,
-  FaceTypes,
-} = require('./renderware-constants');
 
 // Some utility parsing methods
 

@@ -60,7 +60,8 @@ THREE.BSPLoader = class BSPLoader extends THREE.RenderwareLoader {
     }
 
     const { textureCoords } = data;
-    const uvLayer = geometry.faceVertexUvs[0] = [];
+    const uvLayer = [];
+    geometry.faceVertexUvs[0] = uvLayer;
     // eslint-disable-next-line no-unused-vars
     for (const [ _, a, b, c ] of indices) {
       const uvs = [a, b, c].map(index => {
@@ -95,6 +96,8 @@ THREE.BSPLoader = class BSPLoader extends THREE.RenderwareLoader {
     )).map(child => (
       child.data
     ));
+    material.name = colorFile || '';
+    material.alphaTextureName = alphaFile || '';
     const loader = new THREE.TextureLoader();
     loader.setPath(this.path);
     if (colorFile) {

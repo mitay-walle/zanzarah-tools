@@ -74,7 +74,7 @@ THREE.DFFExporter = class DFFExporter {
 
     const positionBuffer = geometry.getAttribute('position');
     const normalBuffer = geometry.getAttribute('normal');
-    // const colorBuffer = geometry.getAttribute('color');
+    // Vertex color export is pending.
     const uvBuffer = geometry.getAttribute('uv');
 
     const data = {

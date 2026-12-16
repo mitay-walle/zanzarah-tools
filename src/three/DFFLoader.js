@@ -217,19 +217,18 @@ THREE.DFFLoader = class DFFLoader extends THREE.RenderwareLoader {
     }
     // The first child is data section
     const textureChild = section.children[1];
-    // const { filterMode, addrModeU, addrModeV } = this._getData(textureChild);
     const [ colorFile, alphaFile ] = textureChild.children.filter(child => (
       child.type === 'RwString'
     )).map(child => (
       child.data
     ));
-    // const AddresModeMap = {
-    //   RwDefault: THREE.ClampToEdgeWrapping,
-    //   RwWrap: THREE.RepeatWrapping,
-    //   RwMirror: THREE.MirroredRepeatWrapping,
-    //   RwClamp: THREE.ClampToEdgeWrapping,
-    //   RwBorder: THREE.ClampToEdgeWrapping,
-    // };
+    material.name = colorFile || '';
+    material.alphaTextureName = alphaFile || '';
+    if (this.previewMaterial) {
+      this.previewMaterial(material, colorFile, alphaFile);
+      return material;
+    }
+    // Texture addressing currently defaults to repeat on both axes.
     const loader = new THREE.TextureLoader();
     loader.setPath(this.path);
     if (colorFile) {
@@ -241,7 +240,7 @@ THREE.DFFLoader = class DFFLoader extends THREE.RenderwareLoader {
         });
         material.map.wrapS = THREE.RepeatWrapping; // AddresModeMap[addrModeU];
         material.map.wrapT = THREE.RepeatWrapping; // AddresModeMap[addrModeV];
-      });
+      }, err => console.warn(err.message));
     }
     if (alphaFile) {
       verbose('Loading alpha texture', alphaFile);
@@ -254,7 +253,7 @@ THREE.DFFLoader = class DFFLoader extends THREE.RenderwareLoader {
         material.alphaMap.wrapT = THREE.RepeatWrapping; // AddresModeMap[addrModeV];
         material.transparent = true;
         material.alphaTest = 0.05;
-      });
+      }, err => console.warn(err.message));
     }
     return material;
   }

@@ -1,9 +1,8 @@
 import AFRAME, { THREE } from 'aframe/src';
 
+import { GuiMethods } from './gui-entity-editor';
 import { bind, callLater } from 'utils/components';
 import { CommonPaths } from 'utils/paths';
-
-import { GuiMethods } from './gui-entity-editor';
 
 AFRAME.registerComponent('z-fo-model', {
   dependencies: ['z-entity'],

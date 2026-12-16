@@ -47,8 +47,10 @@ AFRAME.registerComponent('z-trigger', {
             wireframe: true,
           });
           const sphere = new THREE.Mesh(geometry, material);
+          sphere.userData.editorOverlay = true;
           sphere.position.fromArray(target).sub(object3D.position);
           this.el.setObject3D('mesh', sphere);
+          zEntity.refreshOpacity();
           break;
         }
         case 'UnknownTrigger1': {
@@ -59,7 +61,9 @@ AFRAME.registerComponent('z-trigger', {
             wireframe: true,
           });
           const sphere = new THREE.Mesh(geometry, material);
+          sphere.userData.editorOverlay = true;
           this.el.setObject3D('mesh', sphere);
+          zEntity.refreshOpacity();
           zEntity.toggleMarker(false);
           break;
         }

@@ -21,13 +21,13 @@ AFRAME.registerComponent('ska-animation', {
   },
 
   remove() {
-    // FIXME
+    // Clip cleanup is still pending.
   },
 
   load(skaUrl) {
     this.skaLoader.setName(this.id);
     this.skaLoader.load(skaUrl, clip => {
-      // TODO: `added`, `removed` states instead of `loaded` one
+      // The mixer currently listens for animation-loaded.
       this.el.emit('animation-loaded', { clip });
     });
   },

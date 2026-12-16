@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZanZarah Studio · Game profiler</title>
+<style>
+*{box-sizing:border-box}body{background:#19191b;color:#eee;font:14px system-ui;margin:0 auto;max-width:1180px;padding:20px}
+header,section{display:flex;gap:12px;flex-wrap:wrap;align-items:center}h1{font-size:18px;flex:1}
+button,article,pre,canvas{background:#101012;color:inherit;border:0;padding:10px}button:hover{background:#46324c}
+article{flex:1;min-width:132px;color:#bbb}b{display:block;color:white;font:22px monospace;margin-top:8px}
+canvas{width:100%;height:160px;margin:12px 0;padding:0}pre{height:40vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+input{accent-color:#e0adee}#state{color:#e0adee}small{color:#bbb}
+#bench{border-top:1px solid #444;margin-top:16px;padding-top:12px}
+#bench h2{font-size:16px;margin:0 auto 0 0}#bench p{margin:0;width:100%;color:#bbb}
+#run{background:#654477}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}
+#result{overflow:auto;width:100%}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:6px 8px;text-align:right;border-bottom:1px solid #323236}th{color:#e0adee}
+tr.baseline{background:#242429}#benchStatus{color:#e0adee}pre{height:20vh}
+</style>
+<header><h1>ZanZarah Studio · Game profiler</h1>
+<button id="pause">Pause</button><button id="clear">Clear</button><button id="save">Export samples</button></header>
+<p id="state" role="status">Connecting…</p>
+<section><article>CPU · 1 core = 100%<b>—</b></article><article>Memory · MiB<b>—</b></article><article>Threads<b>—</b></article><article>Handles<b>—</b></article></section>
+<canvas width="1100" height="160" aria-label="CPU history"></canvas>
+<small id="range"></small>
+<section id="bench">
+<h2>Shadow benchmark · Direct3D 7</h2>
+<button id="run">Run dgVoodoo benchmark</button><button id="exportBench" disabled>Export results</button>
+<p>Isolated 2560 × 1440 test using the selected game's wrapper and settings. Synthetic casters, 12 warm-up frames and 60 measured frames per case. All times in ms. No presentation or gameplay.</p>
+<small id="benchStatus" role="status">Ready · hard shadows vs PCSS with 8 + 16 or 16 + 32 samples</small>
+<div id="result"></div></section><pre></pre>
+<script>
+const el=id=>document.getElementById(id), log=document.querySelector('pre'), chart=document.querySelector('canvas'), ctx=chart.getContext('2d')
+let paused=false, session='', points=[], tick=0
+function write(text) {
+  const follow=log.scrollTop+log.clientHeight>=log.scrollHeight-4
+  log.append(document.createTextNode(new Date().toISOString()+'  '+text+'\n'))
+  while(log.childNodes.length>2000) log.firstChild.remove()
+  if(follow)log.scrollTop=log.scrollHeight
+}
+function draw(){
+  ctx.clearRect(0,0,1100,160)
+  const max=Math.max(100,...points)
+  ctx.strokeStyle='#e0adee';ctx.lineWidth=2;ctx.beginPath()
+  points.forEach((v,i)=>ctx.lineTo(i*1100/119,157-v/max*154));ctx.stroke()
+  el('range').textContent='CPU · 0–'+max+'% · '+points.length+'/120 samples · '+log.childNodes.length+'/2000 records'
+}
+el('pause').onclick=()=>{paused=!paused;el('pause').textContent=paused?'Resume':'Pause'}
+el('clear').onclick=()=>{log.replaceChildren();points=[];draw()}
+el('save').onclick=()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([log.textContent],{type:'text/plain'}))
+  a.download='ZanZarah-runtime.log';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+let report
+el('exportBench').onclick=()=>{
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
+  a.download='ZanZarah-Direct3D7.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+el('run').onclick=async()=>{
+  el('run').disabled=true
+  el('benchStatus').textContent='Measuring DirectDraw locks, CPU filtering and projected draws…'
+  try{
+    const r=await fetch('/__zz/shadow-benchmark',{method:'POST',headers:{'X-ZZ-Editor':'1'},mode:'same-origin'})
+    const data=await r.json()
+    if(!r.ok)throw Error(data.error||'Benchmark unavailable')
+    const columns=['Size','Actors','Search','Filter','Median','P95','Read','CPU filter','Upload','Sync','Δ median']
+    const table=document.createElement('table')
+    const head=table.createTHead().insertRow()
+    for(const name of columns){const th=document.createElement('th');th.textContent=name;head.append(th)}
+    const body=table.createTBody()
+    let baseline=0
+    const rows=data.rows.map(values=>{
+      const tr=body.insertRow()
+      if(!values[2]){baseline=values[4];tr.className='baseline'}
+      const row=[...values,Number((values[4]-baseline).toFixed(4))]
+      row.forEach((v,i)=>tr.insertCell().textContent=i<4?String(v):v.toFixed(3))
+      return row
+    })
+    report={...data,columns,rows,units:'ms',target:'2560x1440',warmup:12,samples:60}
+    el('result').replaceChildren(table)
+    el('benchStatus').textContent=data.wrapper+' · Δ vs hard shadows at the same size and actor count · component medians are independent'
+    el('exportBench').disabled=false
+    write('Direct3D 7 benchmark complete · '+data.wrapper+' · config '+data.hashes['dgVoodoo.conf'])
+  }catch(e){el('benchStatus').textContent=String(e);write(String(e))}
+  finally{el('run').disabled=false}
+}
+async function poll(){
+ try{
+  if(paused)return
+  const response=await fetch('/__zz/runtime',{headers:{'X-ZZ-Editor':'1'},mode:'same-origin'})
+  if(!response.ok)throw Error('Open Studio with a local game folder on Windows.')
+  const {sample:s}=await response.json()
+  if(paused)return
+  const key=s?s.pid+' '+s.start:''
+  if(key!==session){session=key;points=[];tick=0;write(s?'Game started or attached · PID '+s.pid:'Game exited')}
+  el('state').textContent=s?'PID '+s.pid+' · '+s.start:'Waiting for ZanZarah in the selected game folder'
+  const metrics=s?[s.percent===null?'—':s.percent+'%',(s.memory/1048576).toFixed(1),s.threads,s.handles]:[]
+  document.querySelectorAll('b').forEach((b,i)=>b.textContent=metrics[i]??'—')
+  if(s && tick!==s.time){
+    tick=s.time
+    if(s.percent!==null){points.push(s.percent);if(points.length>120)points.shift()}
+    write('PID '+s.pid+' · CPU '+metrics[0]+' · '+metrics[1]+' MiB · '+s.threads+' threads · '+s.handles+' handles')
+  }
+  draw()
+ }catch(e){if(el('state').textContent!==String(e))write(String(e));el('state').textContent=String(e)}
+ finally{setTimeout(poll,1000)}
+}
+poll()
+</script></html>

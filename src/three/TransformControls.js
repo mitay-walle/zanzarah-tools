@@ -1,5 +1,6 @@
 /* eslint-disable guard-for-in */
 import { THREE } from 'aframe/src';
+import { gizmoColor } from 'utils/gizmo-colors';
 
 /**
  * @author arodic / https://github.com/arodic
@@ -13,17 +14,19 @@ const GizmoMaterial = function (parameters) {
   this.side = THREE.FrontSide;
   this.transparent = true;
 
-  this.setValues(parameters);
-
-  this.oldColor = this.color.clone();
+  const { color } = parameters;
+  const options = Object.assign({}, parameters);
+  delete options.color;
+  this.setValues(options);
+  this.color.setHex(gizmoColor(color));
   this.oldOpacity = this.opacity;
 
   this.highlight = function (highlighted) {
     if (highlighted) {
-      this.color.setRGB(1, 1, 0);
+      this.color.setHex(gizmoColor('selected'));
       this.opacity = 1;
     } else {
-      this.color.copy(this.oldColor);
+      this.color.setHex(gizmoColor(color));
       this.opacity = this.oldOpacity;
     }
   };
@@ -40,17 +43,19 @@ const GizmoLineMaterial = function (parameters) {
   this.transparent = true;
   this.linewidth = 1;
 
-  this.setValues(parameters);
-
-  this.oldColor = this.color.clone();
+  const { color } = parameters;
+  const options = Object.assign({}, parameters);
+  delete options.color;
+  this.setValues(options);
+  this.color.setHex(gizmoColor(color));
   this.oldOpacity = this.opacity;
 
   this.highlight = function (highlighted) {
     if (highlighted) {
-      this.color.setRGB(1, 1, 0);
+      this.color.setHex(gizmoColor('selected'));
       this.opacity = 1;
     } else {
-      this.color.copy(this.oldColor);
+      this.color.setHex(gizmoColor(color));
       this.opacity = this.oldOpacity;
     }
   };
@@ -122,7 +127,7 @@ THREE.TransformGizmo = function () {
     setupGizmos(this.handleGizmos, this.handles);
     setupGizmos(this.pickerGizmos, this.pickers);
 
-    // reset Transformations
+    // Reset Transformations
 
     this.traverse(child => {
       if (child instanceof THREE.Mesh) {
@@ -191,34 +196,34 @@ THREE.TransformGizmoTranslate = function () {
   this.handleGizmos = {
 
     X: [
-      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 0xff0000 })), [ 0.5, 0, 0 ], [ 0, 0, -Math.PI / 2 ] ],
-      [ new THREE.Line(lineXGeometry, new GizmoLineMaterial({ color: 0xff0000 })) ],
+      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 'x' })), [ 0.5, 0, 0 ], [ 0, 0, -Math.PI / 2 ] ],
+      [ new THREE.Line(lineXGeometry, new GizmoLineMaterial({ color: 'x' })) ],
     ],
 
     Y: [
-      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 0x00ff00 })), [ 0, 0.5, 0 ] ],
-      [ new THREE.Line(lineYGeometry, new GizmoLineMaterial({ color: 0x00ff00 })) ],
+      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 'y' })), [ 0, 0.5, 0 ] ],
+      [ new THREE.Line(lineYGeometry, new GizmoLineMaterial({ color: 'y' })) ],
     ],
 
     Z: [
-      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 0x0000ff })), [ 0, 0, 0.5 ], [ Math.PI / 2, 0, 0 ] ],
-      [ new THREE.Line(lineZGeometry, new GizmoLineMaterial({ color: 0x0000ff })) ],
+      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 'z' })), [ 0, 0, 0.5 ], [ Math.PI / 2, 0, 0 ] ],
+      [ new THREE.Line(lineZGeometry, new GizmoLineMaterial({ color: 'z' })) ],
     ],
 
     XYZ: [
-      [ new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), new GizmoMaterial({ color: 0xffffff, opacity: 0.25 })), [ 0, 0, 0 ], [ 0, 0, 0 ] ],
+      [ new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), new GizmoMaterial({ color: 'neutral', opacity: 0.25 })), [ 0, 0, 0 ], [ 0, 0, 0 ] ],
     ],
 
     XY: [
-      [ new THREE.Mesh(new THREE.PlaneBufferGeometry(0.29, 0.29), new GizmoMaterial({ color: 0xffff00, opacity: 0.25 })), [ 0.15, 0.15, 0 ] ],
+      [ new THREE.Mesh(new THREE.PlaneBufferGeometry(0.29, 0.29), new GizmoMaterial({ color: 'z', opacity: 0.25 })), [ 0.15, 0.15, 0 ] ],
     ],
 
     YZ: [
-      [ new THREE.Mesh(new THREE.PlaneBufferGeometry(0.29, 0.29), new GizmoMaterial({ color: 0x00ffff, opacity: 0.25 })), [ 0, 0.15, 0.15 ], [ 0, Math.PI / 2, 0 ] ],
+      [ new THREE.Mesh(new THREE.PlaneBufferGeometry(0.29, 0.29), new GizmoMaterial({ color: 'x', opacity: 0.25 })), [ 0, 0.15, 0.15 ], [ 0, Math.PI / 2, 0 ] ],
     ],
 
     XZ: [
-      [ new THREE.Mesh(new THREE.PlaneBufferGeometry(0.29, 0.29), new GizmoMaterial({ color: 0xff00ff, opacity: 0.25 })), [ 0.15, 0, 0.15 ], [ -Math.PI / 2, 0, 0 ] ],
+      [ new THREE.Mesh(new THREE.PlaneBufferGeometry(0.29, 0.29), new GizmoMaterial({ color: 'y', opacity: 0.25 })), [ 0.15, 0, 0.15 ], [ -Math.PI / 2, 0, 0 ] ],
     ],
 
   };
@@ -333,23 +338,23 @@ THREE.TransformGizmoRotate = function () {
   this.handleGizmos = {
 
     X: [
-      [ new THREE.Line(new CircleGeometry(1, 'x', 0.5), new GizmoLineMaterial({ color: 0xff0000 })) ],
+      [ new THREE.Line(new CircleGeometry(1, 'x', 0.5), new GizmoLineMaterial({ color: 'x' })) ],
     ],
 
     Y: [
-      [ new THREE.Line(new CircleGeometry(1, 'y', 0.5), new GizmoLineMaterial({ color: 0x00ff00 })) ],
+      [ new THREE.Line(new CircleGeometry(1, 'y', 0.5), new GizmoLineMaterial({ color: 'y' })) ],
     ],
 
     Z: [
-      [ new THREE.Line(new CircleGeometry(1, 'z', 0.5), new GizmoLineMaterial({ color: 0x0000ff })) ],
+      [ new THREE.Line(new CircleGeometry(1, 'z', 0.5), new GizmoLineMaterial({ color: 'z' })) ],
     ],
 
     E: [
-      [ new THREE.Line(new CircleGeometry(1.25, 'z', 1), new GizmoLineMaterial({ color: 0xcccc00 })) ],
+      [ new THREE.Line(new CircleGeometry(1.25, 'z', 1), new GizmoLineMaterial({ color: 'selected' })) ],
     ],
 
     XYZE: [
-      [ new THREE.Line(new CircleGeometry(1, 'z', 1), new GizmoLineMaterial({ color: 0x787878 })) ],
+      [ new THREE.Line(new CircleGeometry(1, 'z', 1), new GizmoLineMaterial({ color: 'neutral' })) ],
     ],
 
   };
@@ -467,22 +472,22 @@ THREE.TransformGizmoScale = function () {
   this.handleGizmos = {
 
     X: [
-      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 0xff0000 })), [ 0.5, 0, 0 ], [ 0, 0, -Math.PI / 2 ] ],
-      [ new THREE.Line(lineXGeometry, new GizmoLineMaterial({ color: 0xff0000 })) ],
+      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 'x' })), [ 0.5, 0, 0 ], [ 0, 0, -Math.PI / 2 ] ],
+      [ new THREE.Line(lineXGeometry, new GizmoLineMaterial({ color: 'x' })) ],
     ],
 
     Y: [
-      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 0x00ff00 })), [ 0, 0.5, 0 ] ],
-      [ new THREE.Line(lineYGeometry, new GizmoLineMaterial({ color: 0x00ff00 })) ],
+      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 'y' })), [ 0, 0.5, 0 ] ],
+      [ new THREE.Line(lineYGeometry, new GizmoLineMaterial({ color: 'y' })) ],
     ],
 
     Z: [
-      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 0x0000ff })), [ 0, 0, 0.5 ], [ Math.PI / 2, 0, 0 ] ],
-      [ new THREE.Line(lineZGeometry, new GizmoLineMaterial({ color: 0x0000ff })) ],
+      [ new THREE.Mesh(arrowGeometry, new GizmoMaterial({ color: 'z' })), [ 0, 0, 0.5 ], [ Math.PI / 2, 0, 0 ] ],
+      [ new THREE.Line(lineZGeometry, new GizmoLineMaterial({ color: 'z' })) ],
     ],
 
     XYZ: [
-      [ new THREE.Mesh(new THREE.BoxBufferGeometry(0.125, 0.125, 0.125), new GizmoMaterial({ color: 0xffffff, opacity: 0.25 })) ],
+      [ new THREE.Mesh(new THREE.BoxBufferGeometry(0.125, 0.125, 0.125), new GizmoMaterial({ color: 'neutral', opacity: 0.25 })) ],
     ],
 
   };
@@ -544,8 +549,7 @@ THREE.TransformGizmoScale.prototype = Object.create(THREE.TransformGizmo.prototy
 THREE.TransformGizmoScale.prototype.constructor = THREE.TransformGizmoScale;
 
 THREE.TransformControls = function (camera, domElement) {
-  // TODO: Make non-uniform scale and rotate play nice in hierarchies
-  // TODO: ADD RXYZ contol
+  // Non-uniform scale with rotation in hierarchies and RXYZ controls remain unsupported.
 
   THREE.Object3D.call(this);
 
@@ -670,7 +674,7 @@ THREE.TransformControls = function (camera, domElement) {
   this.setMode = function (mode) {
     _mode = mode ? mode : _mode;
 
-    // if ( _mode === "scale" ) scope.space = "local";
+    // Scaling uses local coordinates.
 
     for (const type in _gizmo) {
       _gizmo[type].visible = (type === _mode);
@@ -800,6 +804,191 @@ THREE.TransformControls = function (camera, domElement) {
     _dragging = true;
   }
 
+  function translateObject() {
+    point.sub(offset);
+    point.multiply(parentScale);
+
+    if (scope.space === 'local' || _mode === 'scale') {
+      point.applyMatrix4(tempMatrix.getInverse(worldRotationMatrix));
+
+      if (scope.axis.search('X') === -1) {
+        point.x = 0;
+      }
+      if (scope.axis.search('Y') === -1) {
+        point.y = 0;
+      }
+      if (scope.axis.search('Z') === -1) {
+        point.z = 0;
+      }
+
+      point.applyMatrix4(oldRotationMatrix);
+
+      scope.object.position.copy(oldPosition);
+      scope.object.position.add(point);
+    }
+
+    if (scope.space === 'world' || scope.axis.search('XYZ') !== -1) {
+      if (scope.axis.search('X') === -1) {
+        point.x = 0;
+      }
+      if (scope.axis.search('Y') === -1) {
+        point.y = 0;
+      }
+      if (scope.axis.search('Z') === -1) {
+        point.z = 0;
+      }
+
+      point.applyMatrix4(tempMatrix.getInverse(parentRotationMatrix));
+
+      scope.object.position.copy(oldPosition);
+      scope.object.position.add(point);
+    }
+
+    if (scope.translationSnap !== null) {
+      if (scope.space === 'local' || _mode === 'scale') {
+        scope.object.position.applyMatrix4(tempMatrix.getInverse(worldRotationMatrix));
+      }
+
+      if (scope.axis.search('X') !== -1) {
+        scope.object.position.x = Math.round(scope.object.position.x / scope.translationSnap) * scope.translationSnap;
+      }
+      if (scope.axis.search('Y') !== -1) {
+        scope.object.position.y = Math.round(scope.object.position.y / scope.translationSnap) * scope.translationSnap;
+      }
+      if (scope.axis.search('Z') !== -1) {
+        scope.object.position.z = Math.round(scope.object.position.z / scope.translationSnap) * scope.translationSnap;
+      }
+
+      if (scope.space === 'local' || _mode === 'scale') {
+        scope.object.position.applyMatrix4(worldRotationMatrix);
+      }
+    }
+  }
+
+  function scaleObject() {
+    point.sub(offset);
+    point.multiply(parentScale);
+
+    if (scope.space === 'local' || _mode === 'scale') {
+      if (scope.axis === 'XYZ') {
+        scale = 1 + ((point.y) / Math.max(oldScale.x, oldScale.y, oldScale.z));
+
+        scope.object.scale.x = oldScale.x * scale;
+        scope.object.scale.y = oldScale.y * scale;
+        scope.object.scale.z = oldScale.z * scale;
+      } else {
+        point.applyMatrix4(tempMatrix.getInverse(worldRotationMatrix));
+
+        if (scope.axis === 'X') {
+          scope.object.scale.x = oldScale.x * (1 + point.x / oldScale.x);
+        }
+        if (scope.axis === 'Y') {
+          scope.object.scale.y = oldScale.y * (1 + point.y / oldScale.y);
+        }
+        if (scope.axis === 'Z') {
+          scope.object.scale.z = oldScale.z * (1 + point.z / oldScale.z);
+        }
+      }
+    }
+  }
+
+  function rotateObject() {
+    point.sub(worldPosition);
+    point.multiply(parentScale);
+    tempVector.copy(offset).sub(worldPosition);
+    tempVector.multiply(parentScale);
+
+    if (scope.axis === 'E') {
+      point.applyMatrix4(tempMatrix.getInverse(lookAtMatrix));
+      tempVector.applyMatrix4(tempMatrix.getInverse(lookAtMatrix));
+
+      rotation.set(Math.atan2(point.z, point.y), Math.atan2(point.x, point.z), Math.atan2(point.y, point.x));
+      offsetRotation.set(Math.atan2(tempVector.z, tempVector.y), Math.atan2(tempVector.x, tempVector.z), Math.atan2(tempVector.y, tempVector.x));
+
+      tempQuaternion.setFromRotationMatrix(tempMatrix.getInverse(parentRotationMatrix));
+
+      quaternionE.setFromAxisAngle(eye, rotation.z - offsetRotation.z);
+      quaternionXYZ.setFromRotationMatrix(worldRotationMatrix);
+
+      tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionE);
+      tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionXYZ);
+
+      scope.object.quaternion.copy(tempQuaternion);
+    } else if (scope.axis === 'XYZE') {
+      quaternionE.setFromEuler(point.clone().cross(tempVector).normalize()); // Rotation axis
+
+      tempQuaternion.setFromRotationMatrix(tempMatrix.getInverse(parentRotationMatrix));
+      quaternionX.setFromAxisAngle(quaternionE, -point.clone().angleTo(tempVector));
+      quaternionXYZ.setFromRotationMatrix(worldRotationMatrix);
+
+      tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionX);
+      tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionXYZ);
+
+      scope.object.quaternion.copy(tempQuaternion);
+    } else if (scope.space === 'local' || _mode === 'scale') {
+      point.applyMatrix4(tempMatrix.getInverse(worldRotationMatrix));
+
+      tempVector.applyMatrix4(tempMatrix.getInverse(worldRotationMatrix));
+
+      rotation.set(Math.atan2(point.z, point.y), Math.atan2(point.x, point.z), Math.atan2(point.y, point.x));
+      offsetRotation.set(Math.atan2(tempVector.z, tempVector.y), Math.atan2(tempVector.x, tempVector.z), Math.atan2(tempVector.y, tempVector.x));
+
+      quaternionXYZ.setFromRotationMatrix(oldRotationMatrix);
+
+      if (scope.rotationSnap === null) {
+        quaternionX.setFromAxisAngle(unitX, rotation.x - offsetRotation.x);
+        quaternionY.setFromAxisAngle(unitY, rotation.y - offsetRotation.y);
+        quaternionZ.setFromAxisAngle(unitZ, rotation.z - offsetRotation.z);
+      } else {
+        quaternionX.setFromAxisAngle(unitX, Math.round((rotation.x - offsetRotation.x) / scope.rotationSnap) * scope.rotationSnap);
+        quaternionY.setFromAxisAngle(unitY, Math.round((rotation.y - offsetRotation.y) / scope.rotationSnap) * scope.rotationSnap);
+        quaternionZ.setFromAxisAngle(unitZ, Math.round((rotation.z - offsetRotation.z) / scope.rotationSnap) * scope.rotationSnap);
+      }
+
+      if (scope.axis === 'X') {
+        quaternionXYZ.multiplyQuaternions(quaternionXYZ, quaternionX);
+      }
+      if (scope.axis === 'Y') {
+        quaternionXYZ.multiplyQuaternions(quaternionXYZ, quaternionY);
+      }
+      if (scope.axis === 'Z') {
+        quaternionXYZ.multiplyQuaternions(quaternionXYZ, quaternionZ);
+      }
+
+      scope.object.quaternion.copy(quaternionXYZ);
+    } else if (scope.space === 'world') {
+      rotation.set(Math.atan2(point.z, point.y), Math.atan2(point.x, point.z), Math.atan2(point.y, point.x));
+      offsetRotation.set(Math.atan2(tempVector.z, tempVector.y), Math.atan2(tempVector.x, tempVector.z), Math.atan2(tempVector.y, tempVector.x));
+
+      tempQuaternion.setFromRotationMatrix(tempMatrix.getInverse(parentRotationMatrix));
+
+      if (scope.rotationSnap === null) {
+        quaternionX.setFromAxisAngle(unitX, rotation.x - offsetRotation.x);
+        quaternionY.setFromAxisAngle(unitY, rotation.y - offsetRotation.y);
+        quaternionZ.setFromAxisAngle(unitZ, rotation.z - offsetRotation.z);
+      } else {
+        quaternionX.setFromAxisAngle(unitX, Math.round((rotation.x - offsetRotation.x) / scope.rotationSnap) * scope.rotationSnap);
+        quaternionY.setFromAxisAngle(unitY, Math.round((rotation.y - offsetRotation.y) / scope.rotationSnap) * scope.rotationSnap);
+        quaternionZ.setFromAxisAngle(unitZ, Math.round((rotation.z - offsetRotation.z) / scope.rotationSnap) * scope.rotationSnap);
+      }
+
+      quaternionXYZ.setFromRotationMatrix(worldRotationMatrix);
+
+      if (scope.axis === 'X') {
+        tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionX);
+      }
+      if (scope.axis === 'Y') {
+        tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionY);
+      }
+      if (scope.axis === 'Z') {
+        tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionZ);
+      }
+
+      tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionXYZ);
+      scope.object.quaternion.copy(tempQuaternion);
+    }
+  }
+
   function onPointerMove(event) {
     if (scope.object === undefined || scope.axis === null || _dragging === false || (event.button !== undefined && event.button !== 0)) {
       return;
@@ -819,184 +1008,11 @@ THREE.TransformControls = function (camera, domElement) {
     point.copy(planeIntersect.point);
 
     if (_mode === 'translate') {
-      point.sub(offset);
-      point.multiply(parentScale);
-
-      if (scope.space === 'local' || _mode === 'scale') {
-        point.applyMatrix4(tempMatrix.getInverse(worldRotationMatrix));
-
-        if (scope.axis.search('X') === -1) {
-          point.x = 0;
-        }
-        if (scope.axis.search('Y') === -1) {
-          point.y = 0;
-        }
-        if (scope.axis.search('Z') === -1) {
-          point.z = 0;
-        }
-
-        point.applyMatrix4(oldRotationMatrix);
-
-        scope.object.position.copy(oldPosition);
-        scope.object.position.add(point);
-      }
-
-      if (scope.space === 'world' || scope.axis.search('XYZ') !== -1) {
-        if (scope.axis.search('X') === -1) {
-          point.x = 0;
-        }
-        if (scope.axis.search('Y') === -1) {
-          point.y = 0;
-        }
-        if (scope.axis.search('Z') === -1) {
-          point.z = 0;
-        }
-
-        point.applyMatrix4(tempMatrix.getInverse(parentRotationMatrix));
-
-        scope.object.position.copy(oldPosition);
-        scope.object.position.add(point);
-      }
-
-      if (scope.translationSnap !== null) {
-        if (scope.space === 'local' || _mode === 'scale') {
-          scope.object.position.applyMatrix4(tempMatrix.getInverse(worldRotationMatrix));
-        }
-
-        if (scope.axis.search('X') !== -1) {
-          scope.object.position.x = Math.round(scope.object.position.x / scope.translationSnap) * scope.translationSnap;
-        }
-        if (scope.axis.search('Y') !== -1) {
-          scope.object.position.y = Math.round(scope.object.position.y / scope.translationSnap) * scope.translationSnap;
-        }
-        if (scope.axis.search('Z') !== -1) {
-          scope.object.position.z = Math.round(scope.object.position.z / scope.translationSnap) * scope.translationSnap;
-        }
-
-        if (scope.space === 'local' || _mode === 'scale') {
-          scope.object.position.applyMatrix4(worldRotationMatrix);
-        }
-      }
+      translateObject();
     } else if (_mode === 'scale') {
-      point.sub(offset);
-      point.multiply(parentScale);
-
-      if (scope.space === 'local' || _mode === 'scale') {
-        if (scope.axis === 'XYZ') {
-          scale = 1 + ((point.y) / Math.max(oldScale.x, oldScale.y, oldScale.z));
-
-          scope.object.scale.x = oldScale.x * scale;
-          scope.object.scale.y = oldScale.y * scale;
-          scope.object.scale.z = oldScale.z * scale;
-        } else {
-          point.applyMatrix4(tempMatrix.getInverse(worldRotationMatrix));
-
-          if (scope.axis === 'X') {
-            scope.object.scale.x = oldScale.x * (1 + point.x / oldScale.x);
-          }
-          if (scope.axis === 'Y') {
-            scope.object.scale.y = oldScale.y * (1 + point.y / oldScale.y);
-          }
-          if (scope.axis === 'Z') {
-            scope.object.scale.z = oldScale.z * (1 + point.z / oldScale.z);
-          }
-        }
-      }
+      scaleObject();
     } else if (_mode === 'rotate') {
-      point.sub(worldPosition);
-      point.multiply(parentScale);
-      tempVector.copy(offset).sub(worldPosition);
-      tempVector.multiply(parentScale);
-
-      if (scope.axis === 'E') {
-        point.applyMatrix4(tempMatrix.getInverse(lookAtMatrix));
-        tempVector.applyMatrix4(tempMatrix.getInverse(lookAtMatrix));
-
-        rotation.set(Math.atan2(point.z, point.y), Math.atan2(point.x, point.z), Math.atan2(point.y, point.x));
-        offsetRotation.set(Math.atan2(tempVector.z, tempVector.y), Math.atan2(tempVector.x, tempVector.z), Math.atan2(tempVector.y, tempVector.x));
-
-        tempQuaternion.setFromRotationMatrix(tempMatrix.getInverse(parentRotationMatrix));
-
-        quaternionE.setFromAxisAngle(eye, rotation.z - offsetRotation.z);
-        quaternionXYZ.setFromRotationMatrix(worldRotationMatrix);
-
-        tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionE);
-        tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionXYZ);
-
-        scope.object.quaternion.copy(tempQuaternion);
-      } else if (scope.axis === 'XYZE') {
-        quaternionE.setFromEuler(point.clone().cross(tempVector).normalize()); // rotation axis
-
-        tempQuaternion.setFromRotationMatrix(tempMatrix.getInverse(parentRotationMatrix));
-        quaternionX.setFromAxisAngle(quaternionE, -point.clone().angleTo(tempVector));
-        quaternionXYZ.setFromRotationMatrix(worldRotationMatrix);
-
-        tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionX);
-        tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionXYZ);
-
-        scope.object.quaternion.copy(tempQuaternion);
-      } else if (scope.space === 'local' || _mode === 'scale') {
-        point.applyMatrix4(tempMatrix.getInverse(worldRotationMatrix));
-
-        tempVector.applyMatrix4(tempMatrix.getInverse(worldRotationMatrix));
-
-        rotation.set(Math.atan2(point.z, point.y), Math.atan2(point.x, point.z), Math.atan2(point.y, point.x));
-        offsetRotation.set(Math.atan2(tempVector.z, tempVector.y), Math.atan2(tempVector.x, tempVector.z), Math.atan2(tempVector.y, tempVector.x));
-
-        quaternionXYZ.setFromRotationMatrix(oldRotationMatrix);
-
-        if (scope.rotationSnap === null) {
-          quaternionX.setFromAxisAngle(unitX, rotation.x - offsetRotation.x);
-          quaternionY.setFromAxisAngle(unitY, rotation.y - offsetRotation.y);
-          quaternionZ.setFromAxisAngle(unitZ, rotation.z - offsetRotation.z);
-        } else {
-          quaternionX.setFromAxisAngle(unitX, Math.round((rotation.x - offsetRotation.x) / scope.rotationSnap) * scope.rotationSnap);
-          quaternionY.setFromAxisAngle(unitY, Math.round((rotation.y - offsetRotation.y) / scope.rotationSnap) * scope.rotationSnap);
-          quaternionZ.setFromAxisAngle(unitZ, Math.round((rotation.z - offsetRotation.z) / scope.rotationSnap) * scope.rotationSnap);
-        }
-
-        if (scope.axis === 'X') {
-          quaternionXYZ.multiplyQuaternions(quaternionXYZ, quaternionX);
-        }
-        if (scope.axis === 'Y') {
-          quaternionXYZ.multiplyQuaternions(quaternionXYZ, quaternionY);
-        }
-        if (scope.axis === 'Z') {
-          quaternionXYZ.multiplyQuaternions(quaternionXYZ, quaternionZ);
-        }
-
-        scope.object.quaternion.copy(quaternionXYZ);
-      } else if (scope.space === 'world') {
-        rotation.set(Math.atan2(point.z, point.y), Math.atan2(point.x, point.z), Math.atan2(point.y, point.x));
-        offsetRotation.set(Math.atan2(tempVector.z, tempVector.y), Math.atan2(tempVector.x, tempVector.z), Math.atan2(tempVector.y, tempVector.x));
-
-        tempQuaternion.setFromRotationMatrix(tempMatrix.getInverse(parentRotationMatrix));
-
-        if (scope.rotationSnap === null) {
-          quaternionX.setFromAxisAngle(unitX, rotation.x - offsetRotation.x);
-          quaternionY.setFromAxisAngle(unitY, rotation.y - offsetRotation.y);
-          quaternionZ.setFromAxisAngle(unitZ, rotation.z - offsetRotation.z);
-        } else {
-          quaternionX.setFromAxisAngle(unitX, Math.round((rotation.x - offsetRotation.x) / scope.rotationSnap) * scope.rotationSnap);
-          quaternionY.setFromAxisAngle(unitY, Math.round((rotation.y - offsetRotation.y) / scope.rotationSnap) * scope.rotationSnap);
-          quaternionZ.setFromAxisAngle(unitZ, Math.round((rotation.z - offsetRotation.z) / scope.rotationSnap) * scope.rotationSnap);
-        }
-
-        quaternionXYZ.setFromRotationMatrix(worldRotationMatrix);
-
-        if (scope.axis === 'X') {
-          tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionX);
-        }
-        if (scope.axis === 'Y') {
-          tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionY);
-        }
-        if (scope.axis === 'Z') {
-          tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionZ);
-        }
-
-        tempQuaternion.multiplyQuaternions(tempQuaternion, quaternionXYZ);
-        scope.object.quaternion.copy(tempQuaternion);
-      }
+      rotateObject();
     }
 
     scope.update();
