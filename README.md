@@ -1,3 +1,25 @@
+# ZanZarah Studio
+
+[Download ZIP from release](https://github.com/mitay-walle/zanzarah-tools/releases/tag/studio-v1.7.22) · [Nexus Mods](https://www.nexusmods.com/zanzarahthehiddenportal/mods/8)
+
+Extract the portable ZIP outside the game folder. Keep `runtime` next to `Studio.exe`, then select the game folder containing Data and System.
+
+Edit scenes, NPC scripts, fairy records, translations and UI layouts. Inspect assets and particle effects in the 3D workspace.
+
+<a href="images/Studio-Dev-Overview.png"><img width="420" src="images/Studio-Dev-Overview.png" alt="Scene editor"></a>
+<a href="images/Studio-owl22.png"><img width="420" src="images/Studio-owl22.png" alt="Script diagnostics"></a>
+<a href="images/Studio-Database.png"><img width="420" src="images/Studio-Database.png" alt="Fairy database"></a>
+<a href="images/Studio-Window.png"><img width="420" src="images/Studio-Window.png" alt="Window designer"></a>
+<a href="images/Studio-Localization.png"><img width="420" src="images/Studio-Localization.png" alt="Localization editor"></a>
+<a href="images/Studio-Dev-Browser.png"><img width="420" src="images/Studio-Dev-Browser.png" alt="Asset browser"></a>
+<a href="images/Studio-Dev-Particles.png"><img width="420" src="images/Studio-Dev-Particles.png" alt="Particle editor"></a>
+
+[Studio sources](Studio/) · [Modding Tools](https://github.com/mitay-walle/zanzarah-modding-tools)
+
+New Studio code uses [GNU GPL v3.0](Studio/LICENSE). Dmitry Kabak’s original tools retain their [MIT license](LICENSE.md). Third-party libraries and artwork retain their respective rights.
+
+<details><summary>Original project documentation</summary>
+
 Zanzarah tools
 ==============
 
@@ -90,3 +112,6 @@ Basically, you'll need to install my fork of three.js from [here](https://github
 ### Legal stuff
 
 Please, use these tools only on your legally bought Zanzarah game copy. All the code in this repo is for educational purpose only, I intent to make no commercial activity out of my toolset.
+
+
+</details>

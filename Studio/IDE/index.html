@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="data:,"><title>ZanZarah Studio</title><link rel="preload" href="vs/editor/editor.main.js" as="script"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="mod.css">
+<link rel="stylesheet" href="studio-theme.css"><header class="studio-header"><button id="home" aria-label="Studio home"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#75dfc5" stroke-width="1.7"><path d="M16 3 28 16 16 29 4 16Z M11 11H21L11 21H21"/></svg><strong>ZanZarah Studio</strong></button><button id="scriptsTab" data-view="scripts" class="icon-action chosen" aria-label="Script IDE">Script IDE</button>
+<button id="tablesTab" data-view="database" class="icon-action" aria-label="Database">Database</button><span class="space"></span>
+<button id="localePanel" aria-haspopup="dialog">Localization</button>
+<script defer src="/locale-panel.js"></script>
+<script defer src="/merge-panel.js"></script>
+<div id="scriptTools">
+<button id="saveScript" disabled aria-keyshortcuts="Control+S">Save script</button><button id="checkMod" disabled>Validate mod</button>
+<button id="more" popovertarget="moreActions">More</button>
+<div id="moreActions" popover>
+<button id="importMod">Open mod</button><button id="source" disabled>Save project source</button>
+<button id="removeScript" disabled>Remove script from project</button>
+<button id="reference">Documentation and examples · F1</button><button id="example">Load sample mod</button>
+<button id="kit">Window Designer</button>
+<button id="profiler" onclick="window.open('/profiler.html','_blank','noopener')">Game profiler</button>
+<button id="save">Export current script</button><button id="buildMod">Finalize mod…</button>
+</div></div></header>
+<dialog id="finalize">
+<form method="dialog"><strong>Finalize mod</strong><button aria-label="Close">×</button></form>
+<p id="contents"></p>
+<label>Mod name<input id="modName" value="ZanZarah-Mod" maxlength="90"></label>
+<label>Additional game files (optional)<input type="file" id="modFiles" webkitdirectory multiple></label>
+<label id="layoutRow"><input type="checkbox" id="includeLayout"> Window Designer <select id="layoutTarget" aria-label="Layout destination"><option>Overview.json</option><option>Mods.json</option></select></label>
+<output id="packageInfo"></output>
+<button id="sourceZip">Build Vortex patch</button> <button id="packageMod">Build mod ZIP</button>
+</dialog>
+<main><aside class="explorer"><h3>Scripts <b id="total"></b><label class="script-sort"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 3h8M1 7h6M1 11h4M12 2v12m-3-3 3 3 3-3"/></svg><select id="sortScripts" aria-label="Sort scripts"><option value="game">Game order</option></select></label><button id="collapse" aria-label="Collapse all"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M5 3l3 3 3-3M5 13l3-3 3 3"/></svg></button></h3><input type="search" id="filter" aria-label="Search scripts" placeholder="NPC, UID or event"><div id="tree" role="tree" aria-label="Scripts"></div></aside>
+<section><nav><strong id="name">Reading game data…</strong><button id="record" hidden aria-label="Show database record" title="Show database record" data-view="database"></button><button id="mode" disabled title="Hold F4 to preview" aria-keyshortcuts="F4">Opcodes</button><span class="space"></span><select id="event" aria-label="Script event"></select></nav><div id="editor"></div><div id="diagnostics"><div id="caretHelp"></div><div id="problems"></div></div></section>
+<aside class="right"><h3>Game API <b id="count"></b></h3><div id="info"></div><input id="find" placeholder="Filter commands"><div id="commands"></div></aside></main>
+<footer><span id="db">Steam · Game data</span><span class="space"></span><span id="pos"></span><span id="status">Loading</span></footer>
+<link rel="stylesheet" href="designer.css"><script src="jszip.min.js"></script><script src="native.js"></script><script src="reference.js"></script><script src="language.js"></script><script src="vs/loader.js"></script><script src="app.js"></script><script src="designer.js"></script></html>
