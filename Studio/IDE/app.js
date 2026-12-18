@@ -35,6 +35,9 @@ for(const [id,icon,label] of [
  ['saveScript','save','Save script (Ctrl+S)'],
  ['checkMod','check','Validate mod against game tables'],['more','more','More actions']
 ])tool($(id),icon,label)
+tool($('buildMod'),'build','Finalize mod')
+$('buildMod').removeAttribute('title')
+$('buildMod').append(Object.assign(document.createElement('span'),{textContent:'Finalize mod'}))
 const actions=$('moreActions')
 actions.addEventListener('beforetoggle',e=>{
  if(e.newState==='open'){
@@ -58,7 +61,8 @@ const activeProject=(()=>{
  const id=window.frameElement?.dataset.project||(saved&&valid.test(saved)?saved:'local')
  const scope='zan.project.'+id
  const layout=id==='local'?'zan.window.v1':scope+'.layout'
- const name=id==='local'?'Local mod':id
+ const currentMod=localStorage.getItem('zz.language')==='ru'?'Текущий мод':'Current mod'
+ const name=id==='local'?currentMod:id
  const catalog=()=>Array.from(new Set(['local',...Object.keys(localStorage)
   .filter(k=>k.startsWith('zan.project.')).map(k=>k.slice(12).split('.')[0]).filter(k=>valid.test(k)),id]))
  let database
@@ -114,7 +118,8 @@ const activeProject=(()=>{
   el('strong').textContent=name
   const files=await scenes()
   const scripts=JSON.parse(localStorage.getItem(scope)||'[]').length
-  const fields=JSON.parse(localStorage.getItem(scope+'.database')||'null')?.changes?.length||0
+  const dbDraft=JSON.parse(localStorage.getItem(scope+'.database')||'null')
+  const fields=(dbDraft?.changes?.length||0)+(dbDraft?.add?.length||0)
   el('p').textContent='Scripts '+scripts+'   ·   Database '+fields+'   ·   Scenes '+files.length+'   ·   UI '+Number(!!localStorage.getItem(layout))
   for(const file of files){
    const line=doc.createElement('div')
@@ -129,7 +134,7 @@ const activeProject=(()=>{
    line.append(remove);el('.sceneList').append(line)
   }
   const projects=catalog()
-  for(const project of projects)el('select').add(new Option(project==='local'?'Local mod':project,project,false,project===id))
+  for(const project of projects)el('select').add(new Option(project==='local'?currentMod:project,project,false,project===id))
   el('select').onchange=e=>{select(e.target.value);e.target.value=id}
   el('.modButtons button').onclick=()=>dialog.close()
   el('.modButtons button:last-child').onclick=()=>{
@@ -204,31 +209,46 @@ if(localeTab){
  localeTab.removeAttribute('aria-haspopup')
  localeTab.textContent=localStorage.getItem('zz.language')==='ru'?'Локализация':'Localization'
 }
-let scriptErrorCount=0
-function errorLabel(count){
- return localStorage.getItem('zz.language')==='ru'?'Ошибок в скриптах · '+count:count+' script error'+(count===1?'':'s')
+const totals={error:0,warning:0,conflict:0}
+const badgeClass={error:'scriptErrorCount',warning:'scriptWarningCount',conflict:'scriptConflictCount'}
+function issueLabel(kind,count){
+ const ru=localStorage.getItem('zz.language')==='ru'
+ return ru?({error:'Ошибок в скриптах',warning:'Предупреждений в скриптах',conflict:'Конфликтов модов'})[kind]+' · '+count:
+  count+' '+({error:'script error',warning:'script warning',conflict:'mod conflict'})[kind]+(count===1?'':'s')
+}
+function markBadge(el,kind,count){
+ let badge=el.querySelector('.'+badgeClass[kind])
+ if(!count){badge?.remove();return}
+ if(!badge){
+  badge=el.ownerDocument.createElement('b')
+  badge.className=badgeClass[kind]
+  const following=kind==='error'?el.querySelector('.scriptWarningCount,.scriptConflictCount'):kind==='warning'?el.querySelector('.scriptConflictCount'):null
+  el.insertBefore(badge,following)
+ }
+ badge.textContent=(kind==='conflict'?'⚠ ':'')+count
+ badge.title=issueLabel(kind,count)
+ badge.setAttribute('aria-label',badge.title)
+ return badge
 }
 function markScriptsTab(doc){
- for(const tab of doc.querySelectorAll('header.studio-header [data-view="scripts"]'))markTab(tab)
-}
-function markTab(tab){
- if(!tab.dataset.baseLabel)tab.dataset.baseLabel=tab.getAttribute('aria-label')||tab.textContent
- const badge=tab.querySelector('.scriptErrorCount')
- if(!scriptErrorCount){
-  badge?.remove()
-  tab.setAttribute('aria-label',tab.dataset.baseLabel)
-  return
+ for(const tab of doc.querySelectorAll('header.studio-header [data-view="scripts"]')){
+  if(!tab.dataset.baseLabel)tab.dataset.baseLabel=tab.getAttribute('aria-label')||tab.textContent
+  const labels=[tab.dataset.baseLabel]
+  for(const kind of Object.keys(totals)){
+   const mark=markBadge(tab,kind,totals[kind])
+   if(mark){
+    mark.setAttribute('aria-hidden','true')
+    if(kind==='conflict')mark.id='conflictCount'
+    labels.push(mark.title)
+   }
+  }
+  tab.setAttribute('aria-label',labels.join(' · '))
  }
- const label=errorLabel(scriptErrorCount)
- const mark=badge||tab.ownerDocument.createElement('b')
- mark.className='scriptErrorCount'
- mark.textContent=String(scriptErrorCount)
- mark.setAttribute('aria-hidden','true')
- mark.title=label
- tab.setAttribute('aria-label',tab.dataset.baseLabel+' · '+label)
- if(!badge)tab.append(mark)
 }
-const studioTitle='ZanZarah Studio 1.7.22'
+function refreshTabs(){
+ for(const doc of [document,workspace?.contentDocument,databaseView?.querySelector('iframe')?.contentDocument,artworkView?.contentDocument])if(doc)markScriptsTab(doc)
+}
+const studioTitle='ZanZarah Studio 1.7.27'
 document.title=studioTitle
 function mountViews(doc){
  const title=doc.querySelector('header.studio-header :is(#home strong,#studioHome strong,.brand span)')
@@ -252,6 +272,11 @@ function mountViews(doc){
   return item
  })
  database.after(...tabs)
+ if(doc!==document&&!doc.getElementById('buildMod')){
+  const finalizeButton=$('buildMod').cloneNode(true)
+  finalizeButton.onclick=()=>$('buildMod').click()
+  database.closest('header').append(finalizeButton)
+ }
  markScriptsTab(doc)
  activeProject.mount(doc)
 }
@@ -279,6 +304,7 @@ function showExtra(view){
   artworkView=document.createElement('iframe')
   artworkView.title='Artwork'
   artworkView.className='studio-page'
+  artworkView.addEventListener('load',()=>markScriptsTab(artworkView.contentDocument))
   artworkView.src='/artwork'
   document.body.append(artworkView)
  }
@@ -370,8 +396,18 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   const slot=c.db===5?['','trigger','init','update','defeated','victorious'].indexOf(c.key):c.db===4&&c.key==='use'?4:-1
   return slot>0?c.db+'-'+String(c.uid).toUpperCase()+'-'+slot:null
  }
- try{data=native.catalog(tables,new Set(mergedSource?.database.changes.map(slotId)))
-  for(const row of mergedSource?.database.add||[])if(row.db===6&&typeof row.values?.text==='string')data.dialog[row.uid]=row.values.text
+ const scope=activeProject.scope
+ const project=new Map(JSON.parse(localStorage.getItem(scope)||'[]'))
+ const availableSlots=[]
+ try{data=native.catalog(tables,true)
+  const used=new Set(mergedSource?.database?.changes?.map(slotId))
+  const prefix=embedded||activeProject.id!=='local'?scope+'.':'zan.'
+  data.scripts=data.scripts.filter(s=>{
+   if(s.source.trim()||used.has(s.id)||project.has(s.id)||localStorage.getItem(prefix+s.id))return true
+   availableSlots.push(s)
+   return false
+  })
+  for(const row of mergedSource?.database?.add||[])if(row.db===6&&typeof row.values?.text==='string')data.dialog[row.uid]=row.values.text
   stamp('catalog')}catch(error){$('name').textContent=String(error);$('status').textContent='Unsupported database';if(initialDatabase)displayDatabase(true);return}
  await editorLoaded
  function firstLevel(owner=entry){
@@ -380,11 +416,11 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   if(!init)return
   return L.firstFairyLevel(sourceFor(init),family.filter(s=>s!==init).map(sourceFor))
  }
- const [rows,placements]=await Promise.all(['/arenas','/npc-placements'].map(url=>fetch(url).then(r=>r.ok?r.json():null).catch(()=>null)))
+ const [rows,locations]=await Promise.all(['/arenas','/script-placements'].map(url=>fetch(url).then(r=>r.ok?r.json():null).catch(()=>null)))
+ const placements=locations?.types,sceneFiles=locations?.scenes||{}
  const arenas=arenaHints(rows||[],localStorage.getItem('zz.language')==='ru',(owner=entry)=>placements?.[owner.uid]||[],firstLevel)
  const {scripts,api,dialog}=data,L=language(api,dialog,arenas),M=monaco
- const scope=activeProject.scope
- const project=new Map(JSON.parse(localStorage.getItem(scope)||'[]'))
+
  const download=(name,blob)=>{
    const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);a.click()
    setTimeout(()=>URL.revokeObjectURL(a.href),2000)
@@ -409,6 +445,21 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   if(!patches.length)throw Error('No NPC or item script changes in this patch')
   return patches
  }
+ // The installed merge compiler accepts previously empty slots as database fields.
+ function encodeNewEvents(input){
+  input.scripts=(input.scripts||[]).filter(patch=>{
+   if(patch.expected!=='')return true
+   const s=scripts.find(s=>s.id===patch.id)
+   if(!s||s.source!=='')throw Error('Base script changed: '+patch.id)
+   const {compiled}=L.analyze(patch.source,s)
+   const value=compiled.split('\n').map(line=>line?L.parse(line).entry.name+line.slice(1):'')
+   input.database??={lang:ruErrors?'ru':'en',changes:[]}
+   if(input.database.changes.some(c=>slotId(c)===s.id))throw Error('Duplicate script '+s.id)
+   input.database.changes.push({db:s.db,uid:s.uid,key:s.db===4?'use':s.type.toLowerCase(),expected:[''],value})
+   return false
+  })
+  return input
+ }
  function exportMerge(){
   const output=structuredClone(mergedSource)
   const remaining=new Map(project)
@@ -422,9 +473,9 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
    return true
   })
   if(remaining.size)output.scripts=[...(output.scripts||[]),...remaining.values()]
-  return output
+  return encodeNewEvents(output)
  }
- async function compileProject(input,importing=false){
+ async function compileProject(input,importing=false,finalizing=false){
   if(!importing){
    for(const patch of input.scripts){
     const owner=scripts.find(s=>s.id===patch.id)
@@ -432,18 +483,22 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
     const issue=L.analyze(patch.source,owner).errors.find(e=>e.code==='ZZ001'&&e.severity==='error')
     if(issue)throw Error(patch.id+' · Line '+issue.line+' · '+issue.message)
    }
-   if(mergedSource)throw Error('Save project source to export the editable Vortex patch.')
+   if(mergedSource)throw Error('Imported campaign records cannot be isolated. Save project source to keep this project.')
   }
   if(input?.version!==1||!Array.isArray(input.scripts))throw Error('Invalid Studio project')
   const output={},base={...tables}
   if(input.database){
    const {lang,revision,changes}=input.database
-   if(!Array.isArray(changes)||!changes.length||!['ru','en'].includes(lang)||typeof revision!=='string')throw Error('Invalid database edits')
+   if(!Array.isArray(changes)||(!changes.length&&!input.database.add?.length)||!['ru','en'].includes(lang)||typeof revision!=='string')throw Error('Invalid database edits')
    const response=await fetch('/tables/api',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({op:'save',mode:'game',lang,revision,changes})})
+    body:JSON.stringify({op:'save',mode:'game',lang,revision,changes,add:input.database.add,portraits:input.database.portraits})})
    if(!response.ok)throw Error('Database validation failed')
    const result=await response.json()
    if(!result.files||result.error)throw Error(result.error||'No database output')
+   if(finalizing&&result.resolvedChanges){
+    input.database.changes=result.resolvedChanges
+    input.database.add=result.resolvedAdd
+   }
    for(const [name,value] of Object.entries(result.files)){
     const id=[1,2,3,4,5,6].find(id=>native.filename(id)===name)
     if(!id)throw Error('Unexpected database file')
@@ -500,13 +555,169 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
  }
  let entry,raw=false,changing=false
  M.languages.register({id:'zan'})
- M.languages.setMonarchTokensProvider('zan',{tokenizer:{root:[[/\/\/.*/,'comment'],[/^.[\w]*/,'keyword'],[/\./,'delimiter'],[/[a-fA-F0-9]{5,8}/,'string'],[/-?\d+/,'number']]}})
+ M.languages.setMonarchTokensProvider('zan',{tokenizer:{root:[[/^ *\d+ │ /,'comment','@example'],[/\/\/.*/,'comment'],[/^.[\w]*/,'keyword'],[/\./,'delimiter'],[/[a-fA-F0-9]{5,8}/,'string'],[/-?\d+/,'number']],example:[[/.[\w]*/,'keyword','@pop']]}})
  M.editor.defineTheme('studio',{base:'vs-dark',inherit:true,rules:[{token:'keyword',foreground:'84dec8'},{token:'string',foreground:'e8bd89'},{token:'number',foreground:'aea5ff'}],colors:{'editor.background':'#10141c','editor.lineHighlightBackground':'#182430','editorLineNumber.foreground':'#65738c'}})
  const editorTheme=()=>document.documentElement.dataset.theme==='light'?'vs':'studio'
  window.addEventListener('storage',e=>{if(e.key==='zz.theme')M.editor.setTheme(editorTheme())})
  const editorOptions={language:'zan',theme:editorTheme(),fontSize:embedded?14:16,lineHeight:embedded?21:26,padding:{top:16},automaticLayout:true,minimap:{enabled:false},scrollBeyondLastLine:false,wordBasedSuggestions:'off',wordWrap:'on',quickSuggestions:{other:true,strings:true,comments:false}}
  const ed=M.editor.create($('editor'),editorOptions)
+ const ownersButton=$('owners'),originRu=localStorage.getItem('zz.language')==='ru'
+ let originRows={},expandedOrigins=localStorage.getItem('zz.expandedOrigins')==='1'
+ function alignOwners(){
+  const {lineNumbersLeft:left,lineNumbersWidth:width}=ed.getLayoutInfo()
+  const nav=ownersButton.parentElement
+  const pad=parseFloat(getComputedStyle(nav).paddingLeft)||0
+  ownersButton.style.cssText='color:'+ownersButton.style.color+';flex:none;padding:0;min-width:0;margin-left:'+(left-pad)+'px;width:'+width+'px;overflow:hidden'
+ }
+ ed.onDidLayoutChange(alignOwners)
+ alignOwners()
+ const labelOwner=id=>id===activeProject.id?activeProject.name:id.replace(/-/g,' ')
+ const ownerTitle=id=>(originRu?'Изменено модом: ':'Changed by mod: ')+labelOwner(id)
+ const projectOwner=mergedSource?.modId||activeProject.id
+ function originTitle(info){
+  if(!info.conflict)return info.active.map(ownerTitle).join('\n')
+  return [ownerTitle(projectOwner),...info.ids.filter(id=>id!==projectOwner).map(id=>
+   (originRu?'Конфликт с модом: ':'Conflicts with mod: ')+labelOwner(id))].join('\n')
+ }
+ function canonicalScript(source){
+  return source.replaceAll('\r','').split('\n').map(line=>{
+   const parsed=L.parse(line)
+   return parsed.entry?L.format(parsed,true):line
+  }).join('\n')
+ }
+ function lineOwners(){
+  return scriptOrigins(originRows[entry.id],entry.source,canonicalScript(sourceText()),mergedSource?.modId||activeProject.id)
+ }
+ function editedScript(s){
+  const source=sourceFor(s)
+  return source!==s.source&&canonicalScript(source).trimEnd()!==canonicalScript(s.source).trimEnd()
+ }
+ function currentModChanged(s){
+  return editedScript(s)||projectOwner!=='local'&&originRows[s.id]?.ids.includes(projectOwner)
+ }
+ function updateConflict(s){
+  const info=originRows[s.id]
+  if(!info)return false
+  const conflict=info.ids.some(id=>id!==projectOwner)&&
+   (editedScript(s)||info.deployedConflict&&projectOwner!=='local'&&info.ids.includes(projectOwner))
+  if(!!info.conflict===!!conflict)return false
+  info.conflict=!!conflict
+  return true
+ }
+ function refreshConflicts(){
+   const conflicts=scripts.filter(s=>originRows[s.id]?.conflict)
+   const badge=$('scriptConflicts')
+   badge.hidden=!conflicts.length
+   badge.textContent='⚠ '+conflicts.length
+   badge.title=originRu?'Конфликты модов':'Mod conflicts'
+   badge.onclick=()=>{
+    const i=conflicts.indexOf(entry)
+    open(conflicts[(i+1)%conflicts.length]);tree();reveal()
+   }
+   totals.conflict=conflicts.length
+   refreshTabs()
+ }
+ function checkEditedConflict(){
+  if(entry&&updateConflict(entry)){
+   refreshConflicts()
+   tree(false)
+  }
+ }
+ function updateOriginBadge(b,s){
+  const group=s===entry&&parentsByUid.get(s.uid)
+  if(group)group.classList.toggle('included',groups.get(s.uid).some(currentModChanged))
+  if(!b)return
+  const origin=originRows[s.id],edited=currentModChanged(s)
+  const changedBy=edited?ownerTitle(mergedSource?.modId||activeProject.id):''
+  let dot=b.querySelector('.scriptOrigin')
+  if(!edited)dot?.remove()
+  else if(!dot){
+   dot=document.createElement('small')
+   dot.className='scriptOrigin'
+   dot.textContent=' ●'
+   dot.style.color='var(--origin-current)'
+   dot.title=changedBy
+   b.append(dot)
+  }
+  const hint=origin?.conflict?originTitle(origin):changedBy
+  if(hint)b.title=hint
+  else b.removeAttribute('title')
+ }
+ function paintOrigins(){
+  if(!entry)return
+  updateOriginBadge(rowsById.get(entry.id),entry)
+  const info=originRows[entry.id],labels=lineOwners()
+  const current=mergedSource?.modId||activeProject.id
+  const projectName=current===activeProject.id?activeProject.name:current
+  const width=expandedOrigins?Math.max(projectName.length,...[...new Set(labels)].map(v=>labelOwner(v).length))+String(labels.length).length+4:4
+  const hint=info?originTitle(info):''
+  ownersButton.style.color=info?.conflict?'var(--origin-conflict)':''
+  ownersButton.textContent=(info?.conflict?'⚠ ':'')+(expandedOrigins?(originRu?'▥ Моды':'▥ Mods'):'#')
+  ownersButton.title=[originRu?'Переключить вид авторства':'Toggle mod column',hint].filter(Boolean).join(' · ')
+  ownersButton.setAttribute('aria-label',ownersButton.title)
+  ownersButton.setAttribute('aria-pressed',String(expandedOrigins))
+  ed.updateOptions({lineNumbersMinChars:width,lineNumbers:n=>{
+   const author=labels[n-1],id=author||current
+   const first=n===1||labels[n-2]!==author
+   if(!author&&!expandedOrigins)return String(n)
+   const span=document.createElement('span')
+   const kind=id===current?'current':'other'
+   span.style.color=author?'var(--origin-'+(info?.conflict?'conflict':kind)+')':'var(--studio-muted)'
+   const label=!author?'Vanilla':id===current?projectName:labelOwner(id)
+   span.title=author?(info?.conflict?hint:ownerTitle(id)):(originRu?'Исходный код игры':'Original game script')
+   span.textContent=(first&&author&&info?.conflict?'⚠':'')+(expandedOrigins?label+'  ':'')+n
+   return span.outerHTML
+  }})
+ }
+ ownersButton.onclick=()=>{expandedOrigins=!expandedOrigins;localStorage.setItem('zz.expandedOrigins',expandedOrigins?'1':'0');paintOrigins()}
+ async function loadOrigins(){
+  try{
+   const res=await fetch('/merge',{method:'POST',headers:{'Content-Type':'application/json','X-ZZ-Editor':'1'},body:'{"op":"origins"}'})
+   const data=await res.json()
+   if(data.error)throw Error(data.error)
+   originRows=data.scripts
+   for(const s of scripts){
+    const info=originRows[s.id]
+    if(!info)continue
+    info.deployedConflict=info.conflict
+    updateConflict(s)
+   }
+   refreshConflicts()
+   paintOrigins();if(entry){tree();validate()}
+  }catch(e){ownersButton.title=String(e)}
+ }
+ loadOrigins()
+ let originTimer
+ ed.onDidChangeModelContent(()=>{clearTimeout(originTimer);originTimer=setTimeout(paintOrigins,120)})
  stamp('create')
+ const panel=$('diagnostics'),handle=document.createElement('div')
+ handle.id='diagnosticsResize';handle.tabIndex=0;handle.setAttribute('role','separator')
+ handle.setAttribute('aria-orientation','horizontal')
+ handle.title=originRu?'Высота панели диагностики':'Resize diagnostics'
+ handle.setAttribute('aria-label',handle.title)
+ panel.prepend(handle)
+ const panelKey='zz.diagnostics.height'
+ let desired=Number(localStorage.getItem(panelKey))||(embedded?74:110)
+ function resizePanel(value,save=false){
+  const max=Math.max(54,panel.parentElement.clientHeight-150)
+  if(save){desired=Math.max(54,Math.min(max,Math.round(value)));localStorage.setItem(panelKey,String(desired))}
+  const height=Math.max(54,Math.min(max,desired))
+  panel.style.height=height+'px'
+  for(const [key,n] of Object.entries({min:54,max,now:height}))handle.setAttribute('aria-value'+key,String(n))
+ }
+ handle.onpointerdown=e=>{
+  if(e.button!==0)return
+  handle.setPointerCapture(e.pointerId);e.preventDefault()
+  const y=e.clientY,h=panel.offsetHeight
+  handle.onpointermove=move=>resizePanel(h+y-move.clientY,true)
+ }
+ handle.onlostpointercapture=()=>{handle.onpointermove=null}
+ handle.ondblclick=()=>resizePanel(embedded?74:110,true)
+ handle.onkeydown=e=>{
+  if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();resizePanel(panel.offsetHeight+(e.key==='ArrowUp'?16:-16),true)}
+ }
+ new ResizeObserver(()=>resizePanel()).observe(panel.parentElement)
+ resizePanel()
  const draft=(s=entry)=>(embedded||activeProject.id!=='local'?scope+'.':'zan.')+s.id
  if(!embedded && document.documentElement.hasAttribute('data-workspace')){
   ensureWorkspace=()=>{
@@ -559,81 +770,214 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
  }
  const scene=()=>window.frameElement?.scriptContext?.()??workspace?.scriptContext?.()??{}
  const examples=studioReference.examples(scripts,L)
- const exampleSource=s=>s.source.trim().split('\n').map(line=>{
+ const exampleSource=s=>s.source.trimEnd().split('\n').map(line=>{
   const parsed=L.parse(line)
   return parsed.entry?L.format(parsed,false):line
  }).join('\n')
+ function exampleTitle(s){
+  const name=s.displayName&&s.displayName!==s.name?s.displayName+' ('+s.name+')':s.name
+  return (originRu?'Пример из игры':'Game example')+' · '+s.type+' · '+(s.db===4?(originRu?'Предмет':'Item'):'NPC')+' '+name+' · UID '+s.uid
+ }
+ function exampleSnippet(s,command){
+  const lines=exampleSource(s).split('\n')
+  const at=Math.max(0,lines.findIndex(line=>L.parse(line).entry?.name===command))
+  const first=Math.max(0,at-1)
+  return lines.slice(first,at+2).map((line,i)=>String(first+i+1).padStart(String(at+2).length)+' │ '+line.slice(0,140)).join('\n')
+ }
  const docs=document.createElement('dialog')
  docs.id='docs'
  docs.innerHTML='<div><input type="search" placeholder="Search events, commands and zzdocs" aria-label="Search reference"><a href="https://helco.github.io/zzdocs/" target="_blank" rel="noopener">Helco / zzdocs ↗</a><button aria-label="Close reference">×</button></div><div><div class="pages"></div><article></article></div>'
  document.body.append(docs)
  const search=docs.querySelector('input'),pages=docs.querySelector('.pages'),article=docs.querySelector('article')
  docs.querySelector('button').onclick=()=>docs.close()
- docs.onclose=()=>ed.focus()
+ // Chrome dispatches close asynchronously. Do not steal focus from a newly opened Quick Fix.
+ docs.onclose=()=>{if(document.activeElement===document.body)ed.focus()}
+ // Keep local documentation offline. Render Markdown with raw HTML disabled.
+ const markdown=window.markdownit({html:false,linkify:false})
+ markdown.renderer.rules.image=(tokens,i)=>markdown.utils.escapeHtml(tokens[i].content)
+ const foldedDocs=new Map()
+ const docTitle=id=>{
+  const heading=snapshot.pages[id].match(/^#\s+(.+)$/m)?.[1]
+  return heading?.replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[*_`]/g,'').trim()||
+   (id==='index.md'?'ZanZarah':id.split('/').pop().replace(/\.md$/,''))
+ }
+ function cameraDescription(value){
+  if(!/^\d{1,4}$/.test(value))return
+  const n=Number(value)
+  const fixed={1006:'directly behind the player',1007:'directly in front of the player',2100:'following the NPC',4000:'looking at the NPC'}
+  if(fixed[n])return fixed[n]
+  const side=['upper left','lower left','center left','upper right','lower right','center right'][n%1000]
+  if(side&&n>=1000&&n<=2005)return 'behind the '+(n<2000?'player':'NPC')+' ('+side+')'
+  const view={0:'facing the player',30:'using the direction of the trigger',50:'facing the NPC'}[Math.floor(n/100)]
+  if(view)return 'at CameraPosition trigger '+n%100+', '+view
+ }
  let snapshot
- function showReference(){
-  const p=ed.getPosition(),cmd=L.parse(ed.getModel().getLineContent(p.lineNumber)).entry
+ function showReference(command){
+  const cmd=api.find(a=>a.name===command)||L.parse(ed.getModel().getLineContent(ed.getPosition().lineNumber)).entry
   const type=entry.type
   const add=(tag,text,parent=article)=>{
    const el=document.createElement(tag);el.textContent=text;parent.append(el);return el
   }
-  function showPage(id){
+  function showPage(id,anchor=''){
    const page=studioReference.read(snapshot,id)
    article.replaceChildren()
-   const link=add('a',id+' ↗');link.href=page.source;link.target='_blank';link.rel='noopener'
-   let code=false
-   for(const line of page.markdown.split('\n')){
-    if(line.startsWith('~~~')||line.startsWith('```')){code=!code;continue}
-    const heading=!code&&line.match(/^#+\s+(.+)/)
-    if(heading){add('h3',heading[1]);continue}
-    const row=add(code||line.startsWith('|')?'pre':'div','')
-    for(const part of line.split(/(\[[^\]]+\]\([^)]+\))/)){
-     const m=part.match(/^\[(.+)\]\(([^#)]+\.md)(?:#.*)?\)$/)
-     const path=m&&decodeURI(new URL(m[2],'https://local/'+id).pathname.slice(1))
-     if(path&&Object.hasOwn(snapshot.pages,path))add('button',m[1],row).onclick=()=>showPage(path)
-     else row.append(part)
+   const link=add('a','zzdocs ↗');link.href=page.source;link.target='_blank';link.rel='noopener'
+   const body=add('div','')
+   body.className='doc-body'
+   body.innerHTML=markdown.render(page.markdown)
+   if(!body.querySelector('h1'))body.prepend(Object.assign(document.createElement('h1'),{textContent:docTitle(id)}))
+   const sections=[{level:0,node:body}]
+   const anchors=new Map()
+   for(const node of [...body.children]){
+    if(/^H[1-6]$/.test(node.tagName)){
+     const level=Number(node.tagName[1])
+     while(sections.at(-1).level>=level)sections.pop()
+     const slug=node.textContent.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu,'').replace(/\s+/g,'-')
+     if(level===1)anchors.set(slug,node)
+     else{
+      const section=add('details','',sections.at(-1).node)
+      section.open=true
+      add('summary','',section).append(node)
+      anchors.set(slug,section)
+      sections.push({level,node:section})
+     }
+    }else if(sections.length>1)sections.at(-1).node.append(node)
+   }
+   for(const a of body.querySelectorAll('a[href]')){
+    const href=a.getAttribute('href')
+    if(/^https?:\/\//i.test(href)){a.target='_blank';a.rel='noopener noreferrer';continue}
+    try{
+     const url=new URL(href,'https://docs.invalid/'+id)
+     const dest=decodeURIComponent(url.pathname.slice(1))
+     const hash=decodeURIComponent(url.hash.slice(1))
+     if(url.origin==='https://docs.invalid'&&Object.hasOwn(snapshot.pages,dest)){
+      a.onclick=e=>{e.preventDefault();e.stopPropagation();showPage(dest,hash)}
+      continue
+     }
+    }catch{ /* Unsupported links remain plain text. */ }
+    a.replaceWith(a.textContent)
+   }
+   for(const b of pages.querySelectorAll('[data-doc]')){
+    b.removeAttribute('aria-current')
+    if(b.dataset.doc===id){
+     b.setAttribute('aria-current','page')
+     for(let p=b.parentElement;p!==pages;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true
+     b.scrollIntoView({block:'nearest'})
     }
    }
    article.scrollTop=0
+   if(anchor)anchors.get(anchor.toLowerCase())?.scrollIntoView({block:'start'})
   }
   function showEvent(event,command){
    article.replaceChildren()
-   add('h2',event);add('p',studioReference.events[event])
+   if(!command){add('h2',event);add('p',studioReference.events[event])}
    const list=examples.get(event)
-   const sample=list?.get(command)??list?.values().next().value
-   if(sample){
-    add('strong',(sample.displayName||sample.name)+' · '+sample.id)
-    add('pre',exampleSource(sample)).className='sample'
-    add('p','Installed game example. Check IDs and labels before reusing it.')
-   }
+   const sample=command?list?.get(command):list?.values().next().value
    if(command){
     const c=api.find(a=>a.name===command)
-    add('h3',L.signature(c))
-    add('p',L.explain(c.name,1,sourceText,scripts,scene)?.detail||'Opcode '+c.op)
-    if(!list?.has(command))add('p','No example of this command in this event.')
+    const signature=L.signature(c)
+    add('h3',signature).className='doc-command'
+    const current=L.parse(ed.getModel().getLineContent(ed.getPosition().lineNumber))
+    const here=current.entry?.name===command
+    const example=sample&&exampleSource(sample).split('\n').map(L.parse).find(p=>p.entry?.name===command)
+    const args=here?current.args:example?.args
+    const instruction=here?ed.getModel().getLineContent(ed.getPosition().lineNumber):command
+    const detail=L.explain(instruction,1,sourceText,scripts,scene)?.detail
+    if(command==='setCamera'){
+     add('p','cameraMode selects a viewpoint relative to the player, an NPC or a camera trigger in this scene.')
+     const values=new Set([args?.[0],example?.args[0]])
+     for(const value of values)if(value!==undefined){
+      const label=here&&value===args[0]?'Current line':'Example'
+      const p=add('p',label+' · ')
+      add('code','setCamera.'+value,p)
+      p.append(' — '+(cameraDescription(value)||'undocumented camera mode'))
+     }
+    }else if(detail&&detail!==signature)add('p',detail)
+    if(!sample)add('p','No example of this command in this event.')
    }
+   if(sample){
+    const lines=exampleSource(sample).split('\n')
+    const at=Math.max(0,lines.findIndex(line=>L.parse(line).entry?.name===command))
+    const heading=add('strong',originRu?'Пример из игры · ':'Game example · ')
+    const link=add('a',exampleTitle(sample).split(' · ').slice(1).join(' · '),heading)
+    link.href='#'+sample.id+':'+(at+1)
+    link.onclick=e=>{
+     e.preventDefault()
+     docs.close()
+     $('filter').value=''
+     problemFilters.clear()
+     if(changedOnly&&!project.has(sample.id))changedFilter.click()
+     const current=sourceFor(sample).split('\n')
+     const target=current.findIndex(line=>L.parse(line).entry?.name===command)
+     visit(sample,target<0?Math.min(at+1,current.length):target+1)
+     reveal()
+    }
+    const block=add('pre','')
+    block.className='sample'
+    const tokens=M.editor.tokenize(lines.join('\n'),'zan')
+    lines.forEach((line,i)=>{
+     const row=add('span','',block)
+     row.className='example-line'
+     row.dataset.line=i+1
+     if(command&&i===at)row.classList.add('example-target')
+     tokens[i].forEach(({offset,type},j)=>{
+      const part=add('span',line.slice(offset,tokens[i][j+1]?.offset),row)
+      part.className=type.split('.')[0]
+     })
+    })
+
+   }
+   const id='internal/script commands/'+command+'.md'
+   if(command&&snapshot&&Object.hasOwn(snapshot.pages,id))add('button',command+' ↗ zzdocs').onclick=()=>showPage(id)
    article.scrollTop=0
   }
   function filter(){
    const q=search.value.trim().toLowerCase()
    pages.replaceChildren()
    const result=snapshot?studioReference.search(snapshot,q):[]
-   const row=(name,fn)=>{add('button',name,pages).onclick=fn}
-   for(const t of Object.keys(studioReference.events))if(t.toLowerCase().includes(q))row(t+' · example',()=>showEvent(t))
-   for(const {id} of result)row(id.replace(/\.md$/,''),()=>showPage(id))
-   if(q)for(const a of L.complete(q))row(a.name+' · API',()=>showEvent(type,a.name))
+   function branch(parent,key,title,open){
+    const group=add('details','',parent)
+    const summary=add('summary','',group)
+    add('h4',title,summary)
+    group.open=!!q||(foldedDocs.get(key)??open)
+    summary.onclick=()=>{if(!q)foldedDocs.set(key,!group.open)}
+    return group
+   }
+   const events=Object.keys(studioReference.events).filter(t=>t.toLowerCase().includes(q))
+   if(events.length){
+    const group=branch(pages,'events',ruErrors?'Примеры по событиям':'Event examples',true)
+    for(const t of events)add('button',t,group).onclick=()=>showEvent(t)
+   }
+   if(result.length){
+    const root=branch(pages,'docs',ruErrors?'Документация':'Documentation',true)
+    const folders=new Map()
+    for(const {id} of result){
+     let parent=root,path=''
+     for(const name of id.split('/').slice(0,-1)){
+      path+=name+'/'
+      if(!folders.has(path))folders.set(path,branch(parent,path,name[0].toUpperCase()+name.slice(1),false))
+      parent=folders.get(path)
+     }
+     const b=add('button',docTitle(id),parent)
+     b.dataset.doc=id;b.title=id;b.onclick=()=>showPage(id)
+    }
+   }
+   const commands=q?L.complete(q):[]
+   if(commands.length){
+    const group=branch(pages,'api','API',true)
+    for(const a of commands)add('button',a.name,group).onclick=()=>showEvent(type,a.name)
+   }
    if(!snapshot)add('p','Offline pages unavailable. Open zzdocs above.',pages)
    if(!pages.querySelector('button'))add('p','No matches',pages)
   }
   search.value='';search.oninput=filter
   filter();showEvent(type,cmd?.name)
   function context(){
-   if(search.value||!docs.open)return
+   if(!docs.open)return
    filter()
    const id='internal/script commands/'+cmd?.name+'.md'
    if(snapshot&&Object.hasOwn(snapshot.pages,id)){
-    const b=add('button',cmd.name+' · zzdocs',pages);b.onclick=()=>showPage(id);pages.prepend(b)
-    add('button','Read '+cmd.name+' in zzdocs').onclick=b.onclick
+    if(!article.querySelector('button')&&article.querySelector('.doc-command')?.textContent.split('.')[0]===cmd.name)add('button',cmd.name+' ↗ zzdocs').onclick=()=>showPage(id)
    }
   }
   docs.showModal();search.focus()
@@ -641,7 +985,14 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   else fetch('reference/zzdocs.json').then(r=>r.json()).then(data=>{snapshot=data;context()}).catch(()=>{})
  }
  $('reference').onclick=showReference
- ed.addCommand(M.KeyCode.F1,showReference)
+ // Capture before Monaco dispatches its command palette or Chrome opens Help.
+ window.addEventListener('keydown',e=>{
+  if(e.key!=='F1'||e.altKey||e.shiftKey||e.metaKey)return
+  if(!docs.open&&!ed.hasTextFocus()&&!$('editor').contains(e.target))return
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  if(!e.repeat&&!docs.open)showReference()
+ },true)
  const observed=new Map()
  for(const s of scripts)for(const line of s.source.split('\n')){
   const {entry:cmd,args}=L.parse(line)
@@ -663,12 +1014,16 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   ed.setPosition({lineNumber:pos.lineNumber,column:part.from+1})
   ed.trigger('zan','editor.action.triggerSuggest',{})
  }
- ed.addAction({id:'zan.change',label:'Change',contextMenuGroupId:'1_modification',contextMenuOrder:0,
-  keybindings:[M.KeyMod.Alt|M.KeyCode.Enter],run:change})
- M.editor.registerCommand('zan.quickChange',change)
- M.languages.registerCodeActionProvider('zan',{provideCodeActions(model,range){
-  const token=tokenAt(model.getLineContent(range.startLineNumber),range.startColumn)
-  const actions=token?[{title:'Change',kind:'quickfix',isPreferred:true,command:{id:'zan.quickChange',title:'Change'}}]:[]
+ ed.addAction({id:'zan.change',label:'Change',contextMenuGroupId:'1_modification',contextMenuOrder:0,run:change})
+ ed.addCommand(M.KeyMod.Alt|M.KeyCode.Enter,()=>ed.trigger('zan','editor.action.quickFix',{}))
+ M.languages.registerCodeActionProvider('zan',{provideCodeActions(model,range,context){
+  const line=range.startLineNumber
+  const diagnostics=context.markers.filter(m=>m.owner==='zan'&&m.startLineNumber===line)
+  const candidates=diagnostics.length?L.fixes(model.getValue(),line,raw):[]
+  const actions=candidates.map(({title,from,end,text})=>({
+   title,kind:'quickfix',diagnostics,
+   edit:{edits:[{resource:model.uri,versionId:model.getVersionId(),textEdit:{range:new M.Range(line,from+1,line,end+1),text}}]}
+  }))
   return {actions,dispose(){}}
  }},{providedCodeActionKinds:['quickfix']})
  M.languages.registerCompletionItemProvider('zan',{triggerCharacters:['.'],provideCompletionItems(model,pos){
@@ -686,7 +1041,7 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
     const sample=kind==='Function'&&examples.get(entry.type)?.get(title)
     if(sample){
      detail=entry.type+' · '+detail
-     doc=studioReference.events[entry.type]+'\n\n'+sample.name+' · '+sample.id+'\n'+exampleSource(sample).slice(0,600)
+     doc=studioReference.events[entry.type]+'\n\n'+exampleTitle(sample)+'\n'+exampleSnippet(sample,title)
     }
     return {sortText:(sample?'0':'1')+title,label:literal?literal.slice(1,-1):title,filterText:literal?literal+' '+value:value+' '+title,
      detail,documentation:doc,insertText:literal&&!raw?literal:value,kind:M.languages.CompletionItemKind[kind],range}
@@ -697,7 +1052,7 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
    if(ctx?.entry&&ctx.i<0){
     const sample=examples.get(entry.type)?.get(ctx.entry.name)
     const tip=L.explain(model.getLineContent(pos.lineNumber),pos.column,sourceText,scripts,scene)
-    return {contents:[{value:L.signature(ctx.entry)+'  ·  F1'},{value:tip?.detail||''},...(sample?[{value:entry.type+' · '+sample.name+'\n\n    '+exampleSource(sample).slice(0,400).replaceAll('\n','\n    ')}]:[])]}
+    return {contents:[{value:L.signature(ctx.entry)+'  ·  F1'},{value:tip?.detail||''},...(sample?[{value:exampleTitle(sample).replace(/[\\*`_\[\]<>]/g,'\\$&')+'\n\n    '+exampleSnippet(sample,ctx.entry.name).replaceAll('\n','\n    ')}]:[])]}
    }
    if(ctx?.key==='encounterType')return {contents:[{value:'0 · SingleOpponent  \n1 · MultipleOpponents'},{value:arenas.describe(ctx.parts[1]?.value,ctx.value)}]}
    if(ctx?.key==='arena')return {contents:[{value:arenas.describe(ctx.value,ctx.parts[2]?.value)}]}
@@ -705,7 +1060,7 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
    const id=L.ids.get(ctx.value)
    if(!id)return
    const part=ctx.parts[ctx.i+1]
-   return {range:new M.Range(pos.lineNumber,part.from+1,pos.lineNumber,part.end+1),contents:[{value:id}]}
+   return {range:new M.Range(pos.lineNumber,part.from+1,pos.lineNumber,part.end+1),contents:[{value:(originRu?'UID реплики':'Dialogue UID')+' · '+id}]}
  }})
  M.languages.registerSignatureHelpProvider('zan',{signatureHelpTriggerCharacters:['.'],provideSignatureHelp(model,pos){
    const line=model.getLineContent(pos.lineNumber).trimStart()
@@ -728,13 +1083,62 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
    const sig=document.createElement('strong');sig.textContent=L.signature(tip.entry)
    info.append(sig,'Opcode  '+tip.entry.op)
  }
+ M.editor.registerLinkOpener({open(uri){
+  if(uri.scheme!=='zan-api'||!api.some(a=>a.name===uri.path))return false
+  showReference(uri.path)
+  return true
+ }})
+ function goToIssue(line){
+  ed.setPosition({lineNumber:line,column:1})
+  ed.revealLineInCenter(line)
+  ed.focus()
+ }
+ // Preserve Monaco's API links and navigation actions.
+ function describeIssue(node){
+  for(const part of [...node.childNodes]){
+   if(part.nodeType!==Node.TEXT_NODE||!part.data.trim())continue
+   const chunks=part.data.split(/(^(?:Missing|Duplicate|Invalid|Unknown|Unexpected|Unclosed) [A-Za-z]+|\b[A-Za-z]+(?:\.[\w-]+)+|\b[A-F\d]{8}\b|\b\d+\b)/g)
+   if(chunks.length===1)continue
+   part.replaceWith(...chunks.map((value,i)=>{
+    if(i%2===0)return document.createTextNode(value)
+    const el=document.createElement(value.includes(' ')?'strong':'code')
+    el.className='issue-token';el.textContent=value
+    return el
+   }))
+  }
+ }
+ const messages='.marker-widget .message > div,.monaco-hover .marker > span:first-child'
+ new MutationObserver(records=>{
+  for(const record of records){
+   if(record.target.matches(messages)&&[...record.addedNodes].some(n=>n.nodeType===3&&n.data.trim()))describeIssue(record.target)
+   for(const node of record.addedNodes)if(node.nodeType===1&&!node.classList.contains('issue-token')){
+    if(node.matches(messages))describeIssue(node)
+    if(node.childElementCount)node.querySelectorAll(messages).forEach(describeIssue)
+   }
+  }
+ }).observe($('editor'),{childList:true,subtree:true})
  function validate(){
-   const out=L.analyze(sourceText()),problems=$('problems')
+   const out=L.analyze(sourceText(),entry),problems=$('problems')
    refreshErrors(out)
-   M.editor.setModelMarkers(ed.getModel(),'zan',out.errors.map(e=>({message:e.message,severity:e.severity==='error'?8:4,startLineNumber:e.line,endLineNumber:e.line,startColumn:1,endColumn:ed.getModel().getLineMaxColumn(e.line)})))
+   const model=ed.getModel()
+   const range=line=>({startLineNumber:line,endLineNumber:line,startColumn:1,endColumn:model.getLineMaxColumn(line)})
+   const markers=out.errors.map(e=>{
+    const command=L.parse(model.getLineContent(e.line)).entry?.name
+    const code=command?{value:command+' API',target:M.Uri.from({scheme:'zan-api',path:command})}:undefined
+    const relatedInformation=e.relatedLine?[{resource:model.uri,...range(e.relatedLine),message:'First declaration'}]:undefined
+    return {...range(e.line),message:e.message,severity:e.severity==='error'?8:4,code,relatedInformation}
+   })
+   M.editor.setModelMarkers(model,'zan',markers)
    problems.replaceChildren()
-   out.errors.forEach(e=>{
-    const row=btn(problems,'Line '+e.line+'    '+e.message,()=>{ed.revealLineInCenter(e.line);ed.setPosition({lineNumber:e.line,column:1})})
+   const owners=out.errors.length?lineOwners():[]
+   out.errors.forEach((e,i)=>{
+    const author=owners[e.line-1],row=document.createElement('div')
+    row.className='issueRow'
+    problems.append(row)
+    describeIssue(btn(row,'Line '+e.line+'    '+e.message+(author?' · '+labelOwner(author):''),()=>goToIssue(e.line)))
+    if(e.relatedLine)btn(row,'First on line '+e.relatedLine,()=>goToIssue(e.relatedLine))
+    const {code}=markers[i]
+    if(code)btn(row,code.value,()=>showReference(code.target.path))
     if(e.severity==='error')row.classList.add('crashIssue')
    })
    $('status').textContent=out.errors.length?out.errors.length+' diagnostics':'';inspect()
@@ -758,70 +1162,91 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   groups.get(s.uid).push(s)
  }
  // Index each script once. Recheck siblings when the active NPC's deck changes.
- const errorsById=new Map(),rowsById=new Map(),parentsByUid=new Map()
+ const errorsById=new Map(),warningsById=new Map(),rowsById=new Map(),parentsByUid=new Map()
  const ruErrors=localStorage.getItem('zz.language')==='ru'
  const nextError=document.createElement('button')
  nextError.id='scriptErrors'
  nextError.className='scriptErrorCount'
  nextError.hidden=true
+ const nextWarning=document.createElement('button')
+ nextWarning.id='scriptWarnings'
+ nextWarning.className='scriptWarningCount'
+ nextWarning.hidden=true
+ const diagnostics=[['error',errorsById,nextError],['warning',warningsById,nextWarning]]
+ const problemFilters=new Set()
+ const matchesProblem=s=>!problemFilters.size||diagnostics.some(([kind,index])=>problemFilters.has(kind)&&index.has(s.id))
  let changedOnly=false
  const changedFilter=activeProject.filter(document,'scripts',on=>{changedOnly=on;folded.clear();tree();explorer.scrollTop=0})
- $('total').after(nextError,changedFilter)
+ const warning=document.createElement('button')
+ warning.id='scriptConflicts';warning.hidden=true
+ warning.style.cssText='color:var(--origin-conflict);background:var(--studio-panel);font-weight:bold;padding:2px 6px'
+ $('total').after(nextError,nextWarning,warning,changedFilter)
  function sourceFor(s){
   if(s===entry)return sourceText()
   return project.get(s.id)?.source??JSON.parse(localStorage.getItem(draft(s))||'null')?.source??s.source
  }
  function indexErrors(s,analysis){
-  const errors=(analysis||L.analyze(sourceFor(s),s)).errors.filter(e=>e.severity==='error')
-  if(errors.length)errorsById.set(s.id,errors)
-  else errorsById.delete(s.id)
- }
- function countFor(s){return errorsById.get(s.id)?.length||0}
- function renderErrorBadge(row,count){
-  if(!row)return
-  let mark=row.querySelector('.scriptErrorCount')
-  if(!count){mark?.remove();return}
-  if(!mark){
-   mark=document.createElement('b')
-   mark.className='scriptErrorCount'
-   row.append(mark)
+  const issues=(analysis||L.analyze(sourceFor(s),s)).errors
+  for(const [kind,index] of diagnostics){
+   const list=issues.filter(e=>e.severity===kind)
+   if(list.length)index.set(s.id,list)
+   else index.delete(s.id)
   }
-  mark.textContent=String(count)
-  mark.title=errorLabel(count)
-  mark.setAttribute('aria-label',mark.title)
+ }
+ function renderIssues(row,items){
+  if(!row)return
+  for(const [kind,index] of diagnostics){
+   const locations=items.flatMap(s=>(index.get(s.id)||[]).map(issue=>({s,issue})))
+   const badge=markBadge(row,kind,locations.length)
+   if(!badge)continue
+   const detail=locations.map(({s,issue})=>s.type+' · '+(ruErrors?'Строка ':'Line ')+issue.line+' · '+issue.message)
+   badge.title=detail.join('\n')
+   badge.setAttribute('aria-label',issueLabel(kind,locations.length)+' · '+detail[0])
+   badge.onclick=e=>{
+    e.stopPropagation()
+    const {s,issue}=locations[0]
+    $('filter').value=''
+    visit(s,issue.line)
+    if(!rowsById.has(s.id))reveal()
+   }
+  }
  }
  function refreshErrors(out){
   const family=groups.get(entry.uid)
+  const before=family.map(issueCounts).join()
   for(const s of family){
    if(s===entry)indexErrors(s,out)
    else if(entry.type==='Init'||entry.db===5&&s.type==='Trigger')indexErrors(s)
-   renderErrorBadge(rowsById.get(s.id),countFor(s))
+   renderIssues(rowsById.get(s.id),[s])
   }
-  renderErrorBadge(parentsByUid.get(entry.uid),family.reduce((sum,s)=>sum+countFor(s),0))
-  const count=Array.from(errorsById.values()).reduce((sum,list)=>sum+list.length,0)
-  const shown=changedOnly?[...project.keys()].reduce((sum,id)=>sum+(errorsById.get(id)?.length||0),0):count
-  nextError.hidden=!shown
-  nextError.textContent=String(shown)
-  nextError.title=errorLabel(shown)+' · '+(ruErrors?'Перейти к следующей ошибке':'Go to next error')
-  nextError.setAttribute('aria-label',nextError.title)
-  if(count!==scriptErrorCount){
-   scriptErrorCount=count
-   for(const doc of [document,workspace?.contentDocument,databaseView?.querySelector('iframe')?.contentDocument])if(doc)markScriptsTab(doc)
+  renderIssues(parentsByUid.get(entry.uid),family.filter(s=>(!changedOnly||project.has(s.id))&&matchesProblem(s)))
+  let dirty=false
+  for(const [kind,index,button] of diagnostics){
+   const count=Array.from(index.values()).reduce((sum,list)=>sum+list.length,0)
+   const shown=changedOnly?[...project.keys()].reduce((sum,id)=>sum+(index.get(id)?.length||0),0):count
+   button.hidden=!shown&&!problemFilters.has(kind)
+   button.setAttribute('aria-pressed',String(problemFilters.has(kind)))
+   button.textContent=String(shown)
+   const action=ruErrors?'Фильтр по проблемам':'Filter scripts'
+   button.title=issueLabel(kind,shown)+' · '+action
+   button.setAttribute('aria-label',button.title)
+   if(count!==totals[kind]){totals[kind]=count;dirty=true}
   }
+  if(dirty)refreshTabs()
+  if((grouped||problemFilters.size||sortButton.value.startsWith('problems:'))&&before!==family.map(issueCounts).join())tree(false)
+ }
+ function issueCounts(s){
+  const errors=errorsById.get(s.id)?.length||0
+  return [errors+(warningsById.get(s.id)?.length||0),errors]
  }
  function scanErrors(){
-  errorsById.clear()
+  for(const [,index] of diagnostics)index.clear()
   for(const s of scripts)indexErrors(s)
  }
- nextError.onclick=()=>{
-  const locations=scripts.filter(s=>!changedOnly||project.has(s.id)).flatMap(s=>(errorsById.get(s.id)||[]).map(e=>({s,line:e.line})))
-  const current=scripts.indexOf(entry),line=ed.getPosition().lineNumber
-  const next=locations.find(x=>x.s===entry?x.line>line:scripts.indexOf(x.s)>current)||locations[0]
-  if(!next)return
-  if(changedOnly&&!project.has(next.s.id))changedFilter.click()
-  $('filter').value=''
-  if(next.s===entry)reveal()
-  visit(next.s,next.line)
+ for(const [kind,,button] of diagnostics)button.onclick=()=>{
+  if(problemFilters.has(kind))problemFilters.delete(kind)
+  else problemFilters.add(kind)
+  filterTree()
  }
  const sortButton=$('sortScripts'),sortKey=scope+'.scriptOrder'
  const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'})
@@ -829,14 +1254,17 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   name:['Name',s=>s.displayName||s.name],
   code:['Internal name',s=>s.name],
   category:['Category',s=>s.db===4?'Item':categories.get(s.uid)?.label||'NPC'],
+  problems:[ruErrors?'Проблемы':'Problems'],
   uid:['UID',s=>parseInt(s.uid,16)]
  }
  for(const [field,[label]] of Object.entries(sortFields)){
   sortButton.add(new Option(label+' ↑',field+':asc'))
   sortButton.add(new Option(label+' ↓',field+':desc'))
  }
- sortButton.value=localStorage.getItem(sortKey)||'game'
- if(!sortButton.value)sortButton.value='game'
+ const defaultOrder='category:desc'
+ sortButton.value=localStorage.getItem(sortKey)||defaultOrder
+ if(!sortButton.value)sortButton.value=defaultOrder
+ localStorage.setItem(sortKey,sortButton.value)
  let orderedGroups
  function sortGroups(){
   const [field,direction]=sortButton.value.split(':')
@@ -847,20 +1275,91 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
    return (direction==='desc'?-diff:diff)||collator.compare(a.displayName||a.name,b.displayName||b.name)||a.uid.localeCompare(b.uid)
   })
   sortButton.title='Sort scripts · '+sortButton.selectedOptions[0].text
-  sortButton.parentElement.classList.toggle('sorted',!!key)
+  sortButton.parentElement.classList.toggle('sorted',field!=='game')
  }
  sortGroups()
  sortButton.onchange=()=>{
   localStorage.setItem(sortKey,sortButton.value)
   sortGroups();tree();explorer.scrollTop=0
  }
+ const folderKey=scope+'.sceneFolders'
+ let grouped=localStorage.getItem(folderKey)==='1',activeScene=null
+ const foldersButton=$('sceneFolders'),addButton=$('newScript')
+ function sceneIds(s){
+  if(s.db===4)return [ruErrors?'Предметы':'Items']
+  return sceneFiles[s.uid]||[ruErrors?'Без привязки к сцене':'No known scene']
+ }
+ foldersButton.title=ruErrors?'Группировать по сценам':'Group by scene'
+ foldersButton.setAttribute('aria-label',foldersButton.title)
+ foldersButton.setAttribute('aria-pressed',String(grouped))
+ foldersButton.onclick=()=>{
+  grouped=!grouped
+  localStorage.setItem(folderKey,grouped?'1':'0')
+  foldersButton.setAttribute('aria-pressed',String(grouped))
+  reveal()
+ }
+ addButton.title=ruErrors?'Добавить скрипт':'New script'
+ addButton.setAttribute('aria-label',addButton.title)
+ addButton.disabled=!availableSlots.length
+ addButton.onclick=()=>{
+  const modal=document.createElement('dialog')
+  modal.className='script-create'
+  const title=document.createElement('h3'),search=document.createElement('input'),options=document.createElement('select')
+  title.textContent=ruErrors?'Свободные события':'Available events'
+  search.placeholder=$('filter').placeholder
+  options.size=10
+  modal.append(title,search,options)
+  const create=btn(modal,ruErrors?'Создать':'Create',()=>{
+   const s=availableSlots.find(s=>s.id===options.value)
+   if(!s)return
+   availableSlots.splice(availableSlots.indexOf(s),1)
+   addButton.disabled=!availableSlots.length
+   scripts.push(s)
+   if(!groups.has(s.uid))groups.set(s.uid,[])
+   groups.get(s.uid).push(s)
+   sortGroups()
+   $('filter').value=''
+   problemFilters.clear()
+   if(changedOnly)changedFilter.click()
+   modal.close()
+   open(s);reveal();ed.focus()
+  })
+  btn(modal,ruErrors?'Отмена':'Cancel',()=>modal.close())
+  const choices=[...availableSlots].sort((a,b)=>Number(b.uid===entry.uid)-Number(a.uid===entry.uid)||collator.compare(a.displayName||a.name,b.displayName||b.name))
+  search.oninput=()=>{
+   const q=search.value.trim().toLowerCase().split(/\s+/)
+   options.replaceChildren()
+   for(const s of choices){
+    const label=[s.displayName,s.name,s.type,s.uid].filter(Boolean).join(' · ')
+    const text=[label,...sceneIds(s)].join(' ').toLowerCase()
+    if(q.every(t=>text.includes(t)))options.add(new Option(label,s.id))
+   }
+   create.disabled=!options.length
+   options.selectedIndex=0
+  }
+  options.ondblclick=()=>create.click()
+  modal.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();create.click()}}
+  modal.onclose=()=>modal.remove()
+  document.body.append(modal);search.oninput();modal.showModal();search.focus()
+ }
  function focusRow(row){
   if(!row)return
   explorer.querySelector('[tabindex="0"]')?.setAttribute('tabindex','-1')
   row.tabIndex=0;row.focus({preventScroll:true});row.scrollIntoView({block:'nearest'})
  }
- function tree(){
-  if(entry)refreshErrors(L.analyze(sourceText(),entry))
+ function sortProblems(list){
+  const sign=sortButton.value.endsWith(':desc')?-1:1
+  const scores=new Map(list.map(([uid,items])=>[uid,items.reduce(([total,errors],s)=>{
+   const [count,bad]=issueCounts(s)
+   return [total+count,errors+bad]
+  },[0,0])]))
+  list.sort(([a],[b])=>{
+   const x=scores.get(a),y=scores.get(b)
+   return sign*(x[0]-y[0]||x[1]-y[1])
+  })
+ }
+ function tree(refresh=true){
+  if(entry&&refresh)refreshErrors(L.analyze(sourceText(),entry))
   rowsById.clear();parentsByUid.clear()
   const terms=$('filter').value.toLowerCase().trim().split(/\s+/).filter(Boolean)
   const fragment=document.createDocumentFragment()
@@ -868,22 +1367,46 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   function row(kind,text,action){
    const b=btn(fragment,'',action)
    b.className=kind;b.tabIndex=-1;b.setAttribute('role','treeitem')
-   b.setAttribute('aria-level',kind==='event'?'2':'1')
+   b.setAttribute('aria-level',String((kind==='event'?2:1)+(grouped&&kind!=='scene'?1:0)))
    const label=document.createElement('span');label.textContent=text;b.append(label)
    return b
   }
+  const visible=[]
   for(const [uid,all] of orderedGroups){
    const matches=all.filter(s=>{
-    if(changedOnly&&!project.has(s.id))return false
-    const text=[s.displayName,s.name,s.type,uid,categories.get(uid)?.label,s.db===5?'npc':'item'].join(' ').toLowerCase()
+    if(!matchesProblem(s)||changedOnly&&!project.has(s.id))return false
+    const text=[s.displayName,s.name,s.type,uid,categories.get(uid)?.label,s.db===5?'npc':'item',...(sceneFiles[uid]||[])].join(' ').toLowerCase()
     return terms.every(q=>text.includes(q))
    })
-   if(!matches.length)continue
-   count+=matches.length
+   if(matches.length)visible.push([uid,matches,all])
+  }
+  if(sortButton.value.startsWith('problems:'))sortProblems(visible)
+  count=visible.reduce((n,[,matches])=>n+matches.length,0)
+  const folders=new Map()
+  if(grouped){
+   for(const tuple of visible)for(const id of sceneIds(tuple[1][0])){
+    if(!folders.has(id))folders.set(id,[])
+    folders.get(id).push(tuple)
+   }
+  }
+  for(const [id,items] of grouped?[...folders].sort(([a],[b])=>collator.compare(a,b)):[[null,visible]]){
+   if(grouped){
+    const folder=row('scene',id,()=>{
+     activeScene=activeScene===id?null:id
+     tree();focusRow([...explorer.querySelectorAll('.scene')].find(el=>el.dataset.scene===id))
+    })
+    folder.dataset.scene=id
+    folder.setAttribute('aria-expanded',String(activeScene===id))
+    const events=items.flatMap(t=>t[1])
+    const meta=document.createElement('small');meta.textContent=events.length;folder.append(meta)
+    renderIssues(folder,events)
+    if(activeScene!==id)continue
+   }
+   for(const [uid,matches,all] of items){
    if(all[0].db===5){
-    const show=changedOnly||terms.length?!folded.has(uid):expanded.has(uid)
+    const show=changedOnly||problemFilters.size||terms.length?!folded.has(uid):expanded.has(uid)
     const group=row('npc',all[0].displayName||all[0].name||uid,()=>{
-     const set=changedOnly||terms.length?folded:expanded
+     const set=changedOnly||problemFilters.size||terms.length?folded:expanded
      if(set.has(uid))set.delete(uid);else set.add(uid)
      tree();focusRow(explorer.querySelector('[data-uid="'+uid+'"]'))
     })
@@ -896,13 +1419,19 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
      mark.innerHTML='<svg viewBox="0 0 12 12" fill="'+badge.color+'"><path d="'+badge.path+'"/></svg>'
      group.prepend(mark)
     }
+    const collisions=all.filter(s=>originRows[s.id]?.conflict)
+    if(collisions.length){
+     const n=document.createElement('b')
+     n.style.color='var(--origin-conflict)';n.textContent='⚠ '+collisions.length
+     n.title=collisions.map(s=>originTitle(originRows[s.id])).join('\n');group.append(n)
+    }
     group.dataset.uid=uid
     parentsByUid.set(uid,group)
     group.setAttribute('aria-expanded',String(show))
     const meta=document.createElement('small');meta.textContent=all[0].displayName?all[0].name:uid;group.append(meta)
     group.title=[all[0].displayName,all[0].name,uid,badge?.label].filter(Boolean).join(' · ')
-    renderErrorBadge(group,all.reduce((sum,s)=>sum+countFor(s),0))
-    if(all.some(s=>project.has(s.id)))group.classList.add('included')
+    renderIssues(group,matches)
+    if(all.some(currentModChanged))group.classList.add('included')
     if(!show){
      if(all.includes(entry))group.classList.add('active-parent')
      continue
@@ -917,12 +1446,21 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
      focusRow(b)
      if(entry!==s)open(s)
     })
+    updateOriginBadge(b,s)
     rowsById.set(s.id,b)
-    renderErrorBadge(b,countFor(s))
-    b.classList.toggle('included',project.has(s.id))
+    renderIssues(b,[s])
+    const origin=originRows[s.id]
+    if(origin?.conflict){
+     const conflict=document.createElement('small')
+     conflict.textContent=' ⚠'
+     conflict.style.color='var(--origin-conflict)'
+     conflict.title=originTitle(origin)
+     b.append(conflict)
+    }
     b.classList.toggle('current',entry===s)
     b.setAttribute('aria-selected',String(entry===s))
    }
+  }
   }
   explorer.replaceChildren(fragment)
   $('total').textContent=count
@@ -931,6 +1469,7 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   active.tabIndex=0
  }
  function reveal(){
+  if(grouped&&!sceneIds(entry).includes(activeScene))activeScene=sceneIds(entry)[0]
   expanded.add(entry.uid);folded.clear();tree()
   explorer.querySelector('.current')?.scrollIntoView({block:'nearest'})
  }
@@ -960,6 +1499,7 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   e.preventDefault()
  }
  $('collapse').onclick=()=>{
+  activeScene=null
   expanded.clear()
   for(const uid of groups.keys())folded.add(uid)
   tree();explorer.scrollTop=0
@@ -976,7 +1516,7 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
      const tag=document.createElement('b');tag.textContent=c.op;b.prepend(tag);b.title=L.signature(c)
    }
  }
- ed.onDidChangeCursorPosition(inspect);ed.onDidChangeModelContent(()=>{if(!changing){localStorage.setItem(draft(),JSON.stringify({raw,source:sourceText()}));refreshSource();validate()}})
+ ed.onDidChangeCursorPosition(inspect);ed.onDidChangeModelContent(()=>{if(!changing){localStorage.setItem(draft(),JSON.stringify({raw,source:sourceText()}));refreshSource();checkEditedConflict();updateOriginBadge(rowsById.get(entry.id),entry);validate()}})
  $('filter').oninput=filterTree;$('find').oninput=commands;$('count').textContent=api.length;$('total').textContent=scripts.length
  const mode=$('mode')
  function updateMode(){
@@ -997,7 +1537,14 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
  }
  mode.onclick=()=>{
   const result=L.analyze(sourceText())
-  if(result.errors.some(e=>e.severity==='error'&&e.code!=='ZZ001'))return alert('Resolve the errors before converting.')
+  const issue=result.errors.find(e=>e.severity==='error'&&e.code!=='ZZ001')
+  if(issue){
+   validate()
+   ed.revealLineInCenter(issue.line);ed.setPosition({lineNumber:issue.line,column:1});ed.focus()
+   $('problems').children[result.errors.indexOf(issue)]?.scrollIntoView({block:'nearest'})
+   notice((originRu?'Строка ':'Line ')+issue.line+' · '+issue.message)
+   return
+  }
   const pos=ed.getPosition(),offset=ed.getTopForLineNumber(pos.lineNumber)-ed.getScrollTop()
   const text=alternateText()
   raw=!raw
@@ -1193,7 +1740,7 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   refresh()
  }
  const jumps=[
-  ['F8','Show latest game crash',showCrash],
+  ['Ctrl+Alt+F8','Show latest game crash',showCrash],
   ['F12','Follow label or fight outcome',sourceJump],
   ['Alt+ArrowLeft','Return to previous location',()=>{
    const p=historyStack.pop()
@@ -1333,23 +1880,250 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
   }catch(error){fail(error)}
  }
  const finalize=$('finalize')
+ // Review and package one snapshot of the active project.
+ const reviewTree=$('reviewTree'),reviewPane=$('reviewPane'),reviewTitle=$('reviewTitle')
+ const tr=(en,ru)=>originRu?ru:en
+ const sides=finalize.querySelector('.review-sides').children
+ sides[0].textContent=tr('− Before','− До')
+ sides[1].textContent=tr('+ After','+ После')
+ const modeKey='zz.zipDiffMode'
+ const modeGroup=$('diffMode'),split=$('splitDiff'),unified=$('unifiedDiff')
+ modeGroup.setAttribute('aria-label',tr('Diff layout','Режим сравнения'))
+ split.textContent=tr('Side by side','Рядом')
+ unified.textContent=tr('Unified diff','Единый diff')
+ function bindDiffMode(diff){
+  modeGroup.hidden=false
+  function apply(mode){
+   const sideBySide=mode==='split'
+   split.setAttribute('aria-pressed',String(sideBySide))
+   unified.setAttribute('aria-pressed',String(!sideBySide))
+   sides[0].parentElement.hidden=!sideBySide
+   diff.updateOptions({renderSideBySide:sideBySide})
+  }
+  split.onclick=unified.onclick=e=>{
+   const mode=e.currentTarget===split?'split':'unified'
+   localStorage.setItem(modeKey,mode)
+   apply(mode)
+  }
+  apply(localStorage.getItem(modeKey)??(reviewPane.clientWidth<540?'unified':'split'))
+ }
+ const reviewLimit=16*1024*1024
+ let generation=0,releaseView,assetIndex,reviewInput,reviewScenes
+ const relativeFile=file=>file.webkitRelativePath.split('/').slice(1).join('/')
+ function clearView(){
+  generation++
+  releaseView?.()
+  releaseView=null
+  modeGroup.hidden=true
+  split.onclick=unified.onclick=null
+  sides[0].parentElement.hidden=false
+  reviewPane.replaceChildren()
+ }
+ finalize.addEventListener('close',()=>{
+  clearView()
+  reviewTree.replaceChildren()
+  assetIndex=reviewInput=reviewScenes=null
+ })
+ function showDiff(before,after,language='plaintext'){
+  const models=[before,after].map(value=>M.editor.createModel(value,language))
+  const diff=M.editor.createDiffEditor(reviewPane,{
+   theme:editorTheme(),automaticLayout:true,readOnly:true,originalEditable:false,
+   useInlineViewWhenSpaceIsLimited:false,ignoreTrimWhitespace:false,
+   scrollBeyondLastLine:false,minimap:{enabled:false},fontSize:13,lineHeight:20,
+   lineNumbersMinChars:3,wordWrap:'on',renderOverviewRuler:false,enableSplitViewResizing:true,
+   hideUnchangedRegions:{enabled:true,contextLineCount:3,minimumLineCount:6}
+  })
+  releaseView=()=>{diff.dispose();models.forEach(m=>m.dispose())}
+  bindDiffMode(diff)
+  diff.setModel({original:models[0],modified:models[1]})
+ }
+ const pretty=value=>typeof value==='string'?value:JSON.stringify(value,null,2)
+ const displayCode=source=>source.replaceAll('\r','').split('\n').map(line=>{
+  const parsed=L.parse(line)
+  return parsed.entry?L.format(parsed,false):line
+ }).join('\n')
+ async function installedFile(path){
+  if(/^Configs\/ZanUI\/(Overview|Mods)\.json$/i.test(path)){
+   const r=await fetch(path.toLowerCase().endsWith('/mods.json')?'/review-mods-layout':'/overview')
+   if(r.ok)return new Blob([pretty(await r.json())])
+   return
+  }
+  const headers={'X-ZZ-Editor':'1'}
+  assetIndex??=fetch('/__zz/index',{headers}).then(r=>r.ok?r.json():null)
+  const asset=(await assetIndex)?.assets?.find(a=>a.path.toLowerCase()===path.toLowerCase())
+  if(!asset||asset.size>reviewLimit)return
+  const r=await fetch('/__zz/'+asset.id,{headers})
+  if(r.ok)return r.blob()
+ }
+ function hexWindow(bytes,start){
+  const lines=[]
+  for(let i=start;i<Math.min(start+512,bytes.length);i+=16){
+   lines.push(i.toString(16).padStart(8,'0')+'  '+Array.from(bytes.subarray(i,i+16),b=>b.toString(16).padStart(2,'0')).join(' '))
+  }
+  return lines.join('\n')
+ }
+ async function showFile(item,token){
+  const after=item.blob
+  if(after.size>reviewLimit){
+   reviewPane.textContent=tr('Preview limit 16 MiB','Лимит предпросмотра 16 МиБ')+' · '+after.size.toLocaleString()+' B'
+   return
+  }
+  const before=await installedFile(item.path).catch(()=>undefined)
+  if(token!==generation)return
+  if(!before)reviewTitle.textContent+=' · '+tr('Original unavailable','Исходник недоступен')
+  const pair=[before||new Blob(),after]
+  if(/\.(bmp|gif|webp|png|jpe?g)$/i.test(item.path)){
+   const urls=[]
+   releaseView=()=>urls.forEach(url=>URL.revokeObjectURL(url))
+   const gallery=document.createElement('div')
+   gallery.className='review-images'
+   for(const blob of pair){
+    const img=document.createElement('img')
+    if(blob.size){img.src=URL.createObjectURL(blob);urls.push(img.src)}
+    img.alt='—';gallery.append(img)
+   }
+   reviewPane.append(gallery)
+  }else if(/\.(json|txt|ini|cfg|xml|csv|lua|srt|js|md|obj|mtl)$/i.test(item.path)&&Math.max(...pair.map(b=>b.size))<1024*1024){
+   const lines=await Promise.all(pair.map(async b=>{
+    const value=await b.text()
+    if(/\.json$/i.test(item.path))try{return pretty(JSON.parse(value))}catch{ /* Keep malformed text visible. */ }
+    return value
+   }))
+   if(token===generation)showDiff(...lines)
+  }else{
+   const [a,b]=await Promise.all(pair.map(async blob=>new Uint8Array(await blob.arrayBuffer())))
+   if(token!==generation)return
+   let i=0
+   while(i<a.length&&i<b.length&&a[i]===b[i])i++
+   if(i===a.length&&i===b.length){reviewPane.textContent=tr('Identical files','Файлы совпадают');return}
+   const start=Math.max(0,Math.floor(i/16)*16-32)
+   reviewTitle.textContent+=' · '+(before?a.length:'?')+' → '+b.length+' B · '+tr('Hex preview','Фрагмент HEX')+' @ 0x'+i.toString(16)
+   showDiff(hexWindow(a,start),hexWindow(b,start))
+  }
+ }
+ function renderReview(){
+  clearView()
+  const selected=reviewTree.querySelector('[aria-current]')?.dataset.key
+  reviewTree.replaceChildren()
+  reviewTitle.textContent=tr('No changes','Нет изменений')
+  const directories=new Map(),rows=[]
+  function append(item){
+   const parts=item.path.split('/')
+   const name=item.label||parts.pop()
+   let parent=reviewTree,key=''
+   for(const part of parts){
+    key+='/'+part
+    if(!directories.has(key)){
+     const section=document.createElement('details'),head=document.createElement('summary')
+     head.textContent=part;section.open=true;section.append(head);parent.append(section)
+     directories.set(key,section)
+    }
+    parent=directories.get(key)
+   }
+   const b=btn(parent,name,async()=>{
+    clearView()
+    reviewTree.querySelector('[aria-current]')?.removeAttribute('aria-current')
+    b.setAttribute('aria-current','true')
+    reviewTitle.textContent=b.title
+    const token=generation
+    try{
+     if(item.blob){reviewPane.textContent='…';await showFile(item,token)}
+     else{
+      if(item.before===undefined)reviewTitle.textContent+=' · '+tr('Original unavailable','Исходник недоступен')
+      showDiff(item.before??'',item.after,item.language)
+     }
+    }catch(error){if(token===generation)reviewPane.textContent=error.message}
+   })
+   b.dataset.key=item.path+'#'+(item.id||name)
+   b.dataset.state=item.state||'•'
+   b.title=[item.path,item.label,item.id].filter(Boolean).join(' · ')
+   rows.push(b)
+  }
+  for(const patch of reviewInput.scripts){
+   const owner=scripts.find(s=>s.id===patch.id)
+   const source=patch.expected??owner?.source
+   const result=L.analyze(patch.source,owner)
+   const compiled=result.errors.some(e=>e.severity==='error')?patch.source:result.compiled
+   append({path:native.filename(owner?.db??Number(patch.id.split('-')[0])),id:patch.id,
+    label:owner?[owner.displayName||owner.name,owner.type].join(' · '):patch.id,
+    before:source===undefined?undefined:displayCode(source),after:displayCode(compiled),
+    language:'zan',state:source===''?'+':'M'})
+  }
+  for(const r of reviewInput.database?.add||[]){
+   append({path:native.filename(r.db),label:r.uid+' · '+r.template,before:'',after:pretty(r.values),language:'json',state:'+'})
+   if(r.db===1)append({path:'icons/'+r.uid+'.png',blob:new Blob([Uint8Array.from(atob(reviewInput.database.portraits[r.uid]),c=>c.charCodeAt(0))],{type:'image/png'})})
+  }
+  for(const c of reviewInput.database?.changes||[]){
+   const format=v=>slotId(c)&&Array.isArray(v)?v.join('\n'):pretty(v)
+   append({path:native.filename(c.db),label:c.uid+' · '+c.key,before:format(c.expected),after:format(c.value),language:slotId(c)?'zan':'plaintext',state:'M'})
+  }
+  for(const scene of reviewScenes)append({path:scene.path,blob:new Blob([scene.data])})
+  for(const file of $('modFiles').files)append({path:relativeFile(file)||file.name,blob:file})
+  $('contents').textContent=tr('Changes','Изменения')+' · '+rows.length
+  const firstRow=rows.find(b=>b.dataset.key===selected)||rows[0]
+  firstRow?.click()
+ }
+ $('modFiles').addEventListener('change',renderReview)
  const sourceZip=$('sourceZip')
+ const projectId=()=>$('modName').value.trim().toLowerCase().replace(/\s+/g,'-')
+ const validId=id=>/^[a-z0-9][a-z0-9.-]{0,63}$/.test(id)&&id!=='zanzarah-mod'
+ function changesForBuild(){
+  const input=structuredClone(manifest())
+  input.scripts=input.scripts.filter(p=>{
+   const result=L.analyze(p.source,scripts.find(s=>s.id===p.id))
+   return p.expected===undefined||result.errors.some(e=>e.severity==='error')||result.compiled!==p.expected.replaceAll('\r','')
+  }).map(({id,source,expected})=>({id,source,expected}))
+  if(input.database){
+   const {lang,revision,changes}=input.database
+   const edits=changes.filter(c=>JSON.stringify(c.expected)!==JSON.stringify(c.value))
+    .map(({db,uid,key,expected,value})=>({db,uid,key,expected,value}))
+   const {add,portraits}=input.database
+   input.database=edits.length||add?.length?{lang,revision,changes:edits,add,portraits}:undefined
+  }
+  return input
+ }
+ async function collectResources(input){
+  const files=[...(reviewScenes??await activeProject.scenes()),
+   ...Array.from($('modFiles').files,file=>({path:relativeFile(file)||file.name,data:file}))]
+  const seen=new Set()
+  for(const {path,data} of files){
+   if(seen.has(path.toLowerCase()))throw Error('Duplicate resource · '+path)
+   seen.add(path.toLowerCase())
+   $('packageInfo').textContent=path
+   const response=await fetch('/resource-delta',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Resource':encodeURIComponent(path)},body:data})
+   if(!response.ok)throw Error('Cannot merge · '+path)
+   const {error,scene,asset}=await response.json()
+   if(error)throw Error(error)
+   if(scene)(input.scenes??=[]).push(scene)
+   if(asset)(input.assets??=[]).push(asset)
+  }
+ }
  if(sourceZip){
   const ru=localStorage.getItem('zz.language')==='ru'
-  sourceZip.textContent=ru?'Патч для Vortex':'Build Vortex patch'
+  sourceZip.textContent=tr('Build mod ZIP','Собрать ZIP')
   sourceZip.onclick=async()=>{
    sourceZip.disabled=true
    try{
-    if((await activeProject.scenes()).length)throw Error('Use Build mod ZIP to include saved scenes.')
-    if($('modFiles').files.length||$('includeLayout').checked)throw Error(ru?'Уберите дополнительные файлы и макет.':'Remove extra files and layout before exporting a patch.')
-    const modId=$('modName').value.trim().toLowerCase().replace(/\s+/g,'-')
-    if(!/^[a-z0-9][a-z0-9.-]{0,63}$/.test(modId)||modId==='zanzarah-mod')throw Error(ru?'Введите уникальный ID латиницей.':'Enter a unique mod ID using Latin letters, digits, dots or hyphens.')
-    const input=manifest()
+    const modId=projectId()
+    if(!validId(modId))throw Error(ru?'Введите уникальный ID латиницей.':'Enter a unique mod ID using Latin letters, digits, dots or hyphens.')
+    const input=structuredClone(reviewInput??changesForBuild())
     if(input.database?.changes.some(c=>c.expected===undefined)||input.scripts.some(s=>s.expected===undefined))
      throw Error(ru?'Повторите старые изменения с исходными значениями.':'Recreate legacy edits with original values.')
-    const files=await compileProject(input)
-    if(!Object.keys(files).length)throw Error(ru?'Нет изменений':'No changes')
+    await compileProject(input,false,true)
+    encodeNewEvents(input)
+    await collectResources(input)
+    if(!input.scripts.length&&!input.database&&!input.assets&&!input.scenes)throw Error(tr('No changes','Нет изменений'))
+    if(input.database)delete input.database.revision
     const zip=new JSZip()
+    if(input.database?.add?.length){
+     input.icons=input.database.add.filter(r=>r.db===1).map(({uid})=>{
+      const file='icons/'+uid+'.png'
+      zip.file(file,input.database.portraits[uid],{base64:true,createFolders:false})
+      return {db:1,uid,file}
+     })
+     if(!input.icons.length)delete input.icons
+     delete input.database.portraits
+    }
     zip.file(modId+'.zan.json',JSON.stringify({...input,modId,release:'1.0.0'},null,2))
     download(modId+'-1.0.0.zip',await zip.generateAsync({type:'blob',compression:'DEFLATE'}))
     finalize.close()
@@ -1360,64 +2134,19 @@ const editorLoaded=new Promise(resolve=>require(['vs/editor/editor.main'],()=>{s
  async function describeBuild(){
   const scenes=await activeProject.scenes()
   if(activeProject.id!=='local')$('modName').value=activeProject.id
-  const input=manifest()
-  const scripts=input.scripts.length,fields=input.database?.changes.length||0
-  $('contents').textContent=scripts+(scripts===1?' script':' scripts')+' · '+fields+(fields===1?' database field':' database fields')+' · Scenes '+scenes.length
-  $('layoutRow').hidden=embedded||!localStorage.getItem(activeProject.layout)
-  $('includeLayout').checked=!$('layoutRow').hidden
-  if(!embedded && $('layoutTarget'))$('layoutTarget').value=localStorage.getItem(activeProject.layout)?.includes('"preference:')?'Mods.json':'Overview.json'
+  reviewInput=changesForBuild()
+  reviewScenes=scenes
+  $('buildFormat').textContent=localStorage.getItem(activeProject.layout)
+   ?tr('Window layouts cannot be merged and are excluded.','Макеты окон не поддерживают слияние и исключены.')
+   :''
   $('modFiles').value=''
   $('packageInfo').textContent=''
  }
  $('buildMod').onclick=async()=>{
+  if(actions.matches(':popover-open'))actions.hidePopover()
   await describeBuild()
   finalize.showModal()
- }
- $('packageMod').onclick=async()=>{
-  const name=$('modName').value.trim()
-  const files=Array.from($('modFiles').files)
-  const layout=$('includeLayout').checked?localStorage.getItem(activeProject.layout):null
-  $('packageMod').disabled=true
-  try{
-   if(!name||/[\\/:*?"<>|]/.test(name))throw Error('Enter a valid mod name')
-   $('packageInfo').textContent='Validating project…'
-   const input=manifest()
-   const output=await compileProject(input)
-   const zip=new JSZip(),paths=new Set()
-   const add=(path,data)=>{
-    const key=path.toLowerCase()
-    if(paths.has(key))throw Error('Duplicate mod file · '+path)
-    paths.add(key);zip.file(path,data)
-   }
-   for(const [path,data] of Object.entries(output))add(path,data)
-   for(const {path,data} of await activeProject.scenes())add(path,data)
-   if(layout){
-    const target=$('layoutTarget')?.value==='Mods.json'?'Mods.json':'Overview.json'
-    const keys=new Set()
-    function verify(node){
-     if(node.onChange?.startsWith('preference:')){
-      if(target!=='Mods.json'||node.type!=='toggle'||!/^preference:(SkipIntro|AutoLoadSlot1|InvertAmyY)$/.test(node.onChange)||keys.has(node.onChange))
-       throw Error('Use a unique supported preference on a Mods.json toggle')
-      keys.add(node.onChange)
-     }
-     node.children?.forEach(verify)
-    }
-    verify(JSON.parse(layout))
-    add('Configs/ZanUI/'+target,layout)
-   }
-   for(const file of files){
-    const parts=file.webkitRelativePath.split('/').slice(1)
-    if(!parts.length||parts.some(part=>!part||part==='.'||part==='..'||/[\\:]/.test(part))||
-       !/^(resources|data|configs|system)$/i.test(parts[0]))
-      throw Error('Choose a mod folder containing game paths only · '+file.webkitRelativePath)
-    add(parts.join('/'),file)
-   }
-   if(!paths.size)throw Error('No changed files to package')
-   download(name+'.zip',await zip.generateAsync({type:'blob',compression:'DEFLATE'}))
-   $('status').textContent='Built '+name+'.zip · '+paths.size+' files'
-   finalize.close()
-  }catch(error){$('packageInfo').textContent=error.message}
-  finally{$('packageMod').disabled=false}
+  renderReview()
  }
  ed.addCommand(M.KeyMod.CtrlCmd|M.KeyCode.KeyS,saveScript)
  const first=scripts.find(s=>s.uid===window.frameElement?.dataset.uid)||scripts.find(s=>project.has(s.id))||scripts.find(s=>s.db===Number(window.frameElement?.dataset.table))||scripts[0]

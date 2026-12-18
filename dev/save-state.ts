@@ -6,7 +6,7 @@ export interface SceneChange { kind:number; id:number; values:number[] }
 export interface SaveState { slot:string; location:string; scenes:{name:string;changes:SceneChange[]}[] }
 export const maxSaveBytes = 64*1024*1024
 
-export function readSaveState(slot:string,bytes:Uint8Array):SaveState {
+function reader(bytes:Uint8Array) {
   const view = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
   const decoder = new TextDecoder()
   let offset = 0
@@ -30,8 +30,20 @@ export function readSaveState(slot:string,bytes:Uint8Array):SaveState {
   string()
   offset += 8
   if (word()!==8) throw Error('Invalid location block')
-  const location = 'sc_'+String(word()).padStart(4,'0')
-  word()
+  const at=offset
+  const scene=word()
+  const entry=word()
+  return {offset:at,scene,entry,word,string}
+}
+
+export function saveLocation(bytes:Uint8Array) {
+  const {offset,scene,entry}=reader(bytes)
+  return {offset,scene,entry}
+}
+
+export function readSaveState(slot:string,bytes:Uint8Array):SaveState {
+  const {word,string,scene}=reader(bytes)
+  const location = 'sc_'+String(scene).padStart(4,'0')
   const count = word()
   if (count>10000) throw Error('Invalid scene count')
   const scenes:SaveState['scenes'] = []

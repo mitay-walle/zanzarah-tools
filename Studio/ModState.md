@@ -1,6 +1,6 @@
 # Shared mod save data v1
 
-Steam build 743506, Modding Tools 1.8.13 and game extension 0.0.42. The optional service loads when the game starts a new character, loads a slot or saves. The game writes its own DAT. The service never edits that file.
+Steam build 743506, Modding Foundation 1.8.13 and game extension 0.0.42. The optional service loads when the game starts a new character, loads a slot or saves. The game writes its own DAT. The service never edits that file.
 
 ## Players
 
@@ -8,7 +8,7 @@ Vortex Save Games groups _NNNN.dat with matching _NNNN.zmod (per-save variables)
 
 Save/ZanGlobals.zmod holds settings shared across this installation. Restoring a character leaves it alone. Keep a separate backup of this file if moving installations. Disable mods in Vortex as usual. Unknown namespaces stay in the save for later use.
 
-If verification fails, keep the original files together and restore a matching backup. A corrupt file is never silently overwritten. A valid companion from a different character is ignored at game load. Studio → Deployment → Saved mod data lists namespaces, schema versions and key names. It cannot change values.
+If verification fails, keep the original files together and restore a matching backup. A corrupt file is never silently overwritten. A valid companion from a different character is ignored at game load. Studio РІвЂ вЂ™ Deployment РІвЂ вЂ™ Saved mod data lists namespaces, schema versions and key names. It cannot change values.
 
 ## Native mod authors
 
@@ -25,7 +25,7 @@ Call ZanListen(callback,1). ZAN_NEW starts empty. ZAN_LOAD exposes the verified 
 
 ZanRead returns the required buffer size including the terminator, or zero when absent. ZanWrite accepts a UTF-8 string or nullptr to delete a key. Call ZanFlushGlobals after global edits. Global changes are also flushed on successful saves. Register a migration callback with ZanSchema when increasing the version. Transform only that namespace with ZanRead and ZanWrite and return 1 to commit or 0 to roll back. Newer stored versions are refused. Stop writing if registration fails. Save normally to persist an upgrade.
 
-Use your mod ID as namespace. Names and keys use 1–64 lowercase letters, digits, dot, underscore or hyphen. Maximum 16 KiB per value, 1024 keys per owner, 256 owners and 1 MiB per file. Namespaces isolate names, they do not sandbox native code. Files contain plaintext values. Do not store secrets.
+Use your mod ID as namespace. Names and keys use 1РІР‚вЂњ64 lowercase letters, digits, dot, underscore or hyphen. Maximum 16 KiB per value, 1024 keys per owner, 256 owners and 1 MiB per file. Namespaces isolate names, they do not sandbox native code. Files contain plaintext values. Do not store secrets.
 
 System/ZanState.log records event ID, slot and success or failure. No companion is generated for an empty slot without previous data. Saves and logs remain local.
 
@@ -50,3 +50,25 @@ Use signed 32-bit integers. Exactly one of set and add is required. The optional
 These counters are for save lifecycle rules. NPC interactions use the game's own saved modifier and inventory checks described in Events.md. They cannot read arbitrary companion variables during combat or dialogue.
 
 A linked quest mirrors its giver modifier to quest.key before save rules run. Use that key in when.equals checks. See Events.md for the two-scene example.
+
+## Command history
+
+With Tools 1.8.26 and extension 0.0.58, Vortex Game Logs shows up to five dispatches or camera steps before a native trace. Open command log reads System/ZanCommands.log. Each entry contains UTC time, process ID, script fingerprint, line and decoded command or the retreat trigger index. The file rotates at 8 MiB and starts fresh on first dispatch per run. Command entries mark dispatch, not successful completion. From 0.0.63 the logger observes native retreat without changing the camera or NPC cleanup. Studio reports ZZ001 on hazardous fights.
+
+## Save recovery
+
+Foundation 1.8.49 and extension 0.0.93 on Steam 743506 check three separate fields in each saved inventory entry.
+
+- `UID` identifies the database row in the fairy, spell or item table.
+- `CardId` is the packed value from column 4. The type is `(CardId >> 8) & 255`. The number in the log is `CardId >> 16`.
+- The inventory index identifies the saved instance, including references to equipped spells.
+
+Recovery looks up the row by `UID` and checks the full saved `CardId` against that row. A missing row and a changed `CardId` both trigger recovery. For example, `uid=846D6720 saved=9 current=26` means the fairy row was found with a different number. Use fairy, spell or item in player text. In diagnostics, specify the type with `CardId`. Item counts include the entire stack. Missing spells are detached from surviving fairies. Compatible spells from removed fairies return to inventory.
+
+For new saves, the reserved foundation.npc namespace in the matching ZMOD records NPC UIDs by scene and trigger for native type 6 modifiers. If a placement disappears, changes actor or loses its database entry, recovery removes all modifiers for that placement and counts it once. Older saves without a snapshot keep their NPC records. This does not repair quests or identify the author of a missing NPC.
+
+ZanUI shows the prompt inside an active game window. Windows handles the prompt automatically if the game window, focus or renderer is unavailable. Use the arrow keys or Tab to change the selection, Enter to confirm and Escape to cancel. The dialog lists up to two distinct eight-digit database UIDs per category, one per line below the category. ZanUI uses FNT001 for the title and FNT002 for the message with a 16-pixel line step and a 24-pixel UID indent. Rich text marks the source and destination slots in cyan, groups UIDs under gold headings and shows loss warnings in red after the list. The log includes saved and current numbers from `CardId`, scenes and triggers. Long lists show a sample followed by an ellipsis. See System/ZanState.log for the remaining records.
+
+The first line identifies the slot that contains the missing content. The warnings list the consequences of loading that slot. The final line asks whether to create and load a copy with losses in the destination slot, then confirms that the source slot stays unchanged. Cancel is the default. The load button names the destination slot. Confirming writes a separate copy in a free slot and redirects the game to it. If no slot is free or verification fails, restore the matching mods and try again. System/ZanState.log records event 6 and zero-based slots. The log uses `current=-1` when the UID is absent.
+
+Run python test-recovery.py PATH_TO_TEST_SYSTEM after build-state.cmd. The test uses disposable files and a separate Windows desktop.

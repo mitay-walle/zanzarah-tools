@@ -5,6 +5,7 @@ export interface Entity extends HTMLElement {
   object3D: { getWorldPosition(): Vector; position: Vector; rotation: Vector; scale: Vector; visible: boolean }
   components: {
     'z-scene'?: { data: { scene: Scene }; getData(): Scene }
+    'z-spatial'?: {data:import('./spatial').Spatial; refresh():void}
     'z-trigger'?: {data:import('../triggers').Trigger}
     'z-model'?: Model
     'z-fo-model'?: Model

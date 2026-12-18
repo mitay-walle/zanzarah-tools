@@ -1,6 +1,6 @@
 # ZanZarah Studio
 
-[Download ZIP from release](https://github.com/mitay-walle/zanzarah-tools/releases/tag/studio-v1.7.22) · [Nexus Mods](https://www.nexusmods.com/zanzarahthehiddenportal/mods/8)
+[Download ZIP from release](https://github.com/mitay-walle/zanzarah-tools/releases/tag/studio-v1.7.27) · [Nexus Mods](https://www.nexusmods.com/zanzarahthehiddenportal/mods/8)
 
 Extract the portable ZIP outside the game folder. Keep `runtime` next to `Studio.exe`, then select the game folder containing Data and System.
 

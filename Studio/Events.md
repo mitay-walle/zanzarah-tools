@@ -1,12 +1,12 @@
 # Native event mods v1
 
-Modding Tools combines subscriptions before exporting one patch. The game runs the resulting native instructions when the event occurs. No background service or JavaScript runs in game.
+Modding Foundation combines subscriptions before exporting one patch. The game runs the resulting native instructions when the event occurs. No background service or JavaScript runs in game.
 
 For automatic deployment, put each subscription in its own ZIP and follow [Merge mods](Merge.md). The CLI below is available for offline builds.
 
 ## Linked quests
 
-Requires Modding Tools 1.8.21 and game extension 0.0.51. Start with the local Tiralin example in [Tiralin-trial.zan.json](Tiralin-trial.zan.json). This example targets the stock Steam NPCs, with Russian Localization 1.3. Keep it separate from a campaign that replaces those scripts.
+Requires Modding Foundation 1.8.21 and game extension 0.0.51. Start with the local Tiralin example in [Tiralin-trial.zan.json](Tiralin-trial.zan.json). This example targets the stock Steam NPCs, with Russian Localization 1.3. Keep it separate from a campaign that replaces those scripts.
 
 A single NpcInteraction handler can own a giver and a defeat target. Set quest.key to the name used by save rules. Set quest.scene and quest.trigger to the giver's placement. Set quest.defeat to the opponent's uid, scene, trigger and expected Defeated script. The handler's expected field still checks the giver's Trigger script. Supply a reward item and amount. Optional when and commands run only at acceptance.
 
@@ -27,7 +27,7 @@ Local reference for reward commands is Studio's zzdocs snapshot at revision 85fa
 
 ## Conditional quests
 
-Use game extension 0.0.49 with Modding Tools 1.8.20. The example below is a compiler fixture for a stock NPC. Verify the NPC's initial modifier and scene placement in game before using it. A modifier belongs to the placed NPC, so the same NPC template in different scenes can award separately.
+Use game extension 0.0.49 with Modding Foundation 1.8.20. The example below is a compiler fixture for a stock NPC. Verify the NPC's initial modifier and scene placement in game before using it. A modifier belongs to the placed NPC, so the same NPC template in different scenes can award separately.
 
     {
       "version": 1,
@@ -101,11 +101,13 @@ The handles signal the current state, not a queue of transitions. Playing begins
 
 ## Settings events
 
-With the UX Overhaul Mods page installed, put a JSON array at `Configs/ZanUI/Settings/weather.json` in the mod. Use a unique filename per mod. Leave Mods.json and the game executable alone.
+With Modding Foundation installed, put a JSON array at `Configs/ZanUI/Settings/weather.json` in the mod. Use a unique filename per mod. Leave the shared Menu.json and the game executable alone. UX Overhaul is optional.
 
 ```json
 [{"id":"rain","en":"Rain","ru":"Дождь","enabled":true}]
 ```
+
+A custom tab can provide Configs/ZanUI/Pages/<id>.json containing a label, a content widget and translations. Use unique widget IDs and translation keys. Each file is limited to 64 KiB. Tabs load in filename order before UI Kit. A missing or malformed page leaves the other tabs intact. Use slot.mod.<id>.<setting> as the ID of an empty text widget to place a registered preference on that page.
 
 On ModsOpening the shared UI reads these files in filename order and adds one Other tab. Use 1–31 lowercase ASCII letters, digits or hyphens starting with a letter for owner and setting IDs. Include an English label. Russian falls back to English. Limits are 16 toggles and 16 KiB per file and 128 additional toggles total.
 

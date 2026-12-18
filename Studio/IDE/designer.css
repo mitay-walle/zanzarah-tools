@@ -35,3 +35,17 @@ dialog{padding:18px;width:min(560px,90vw)}dialog::backdrop{background:#0009}text
 
 #design :is(button,select,input,textarea),.catalog-page :is(button,input,textarea){border:0;border-radius:0;outline:none}
 #design :is(input,textarea,select,button):focus-visible,.catalog-page :is(input,textarea,button):focus-visible{background:var(--hover,#31455b)}
+.inline-icons{box-sizing:border-box;width:min(910px,94vw);height:min(720px,91vh);padding:16px;background:#141d28;color:#e3eaf3;border:1px solid #35485b;font:14px "Segoe UI",sans-serif}
+.inline-icons[open]{display:flex;flex-direction:column;gap:10px}
+.inline-icons header,.inline-icons footer,.inline-icons p{position:static;display:flex;align-items:center;justify-content:space-between;margin:0;padding:0;background:none;height:auto;color:inherit}
+.inline-icons header strong{font-size:18px}
+.inline-icons .icon-filter{display:flex;flex-wrap:wrap;gap:6px}
+.inline-icons :is(input,button,select){border:1px solid #334455;background:#1a2939;color:inherit;padding:7px;cursor:pointer;font:inherit}
+.inline-icons input{cursor:text;flex:1}
+.inline-icons output,.inline-icons b{color:#7fe0cc}
+.inline-icons .icon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(134px,1fr));gap:5px;overflow:auto;align-content:start;flex:1}
+.inline-icons .icon-grid button{display:grid;justify-items:center;gap:3px;grid-template-rows:42px auto auto auto;align-items:center;min-width:0}
+.inline-icons .icon-grid canvas{max-width:100%;max-height:42px;image-rendering:pixelated;width:auto;height:40px}
+.inline-icons .icon-grid :is(span,small){max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inline-icons small,.inline-icons footer{color:#a7bacd;font-size:12px}
+.inline-icons button:hover,.inline-icons :focus-visible{background:#243d4e;border-color:#78cdbd}

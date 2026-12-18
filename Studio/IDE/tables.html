@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Database · ZanZarah Studio</title><link rel="icon" href="data:,"><link rel="stylesheet" href="tables.css"><link rel="stylesheet" href="mod.css">
-<script defer src="tables.js"></script><link rel="stylesheet" href="studio-theme.css"></head>
+<script defer src="encounters.js"></script><script defer src="fairies.js"></script><script defer src="tables.js"></script><link rel="stylesheet" href="studio-theme.css"></head>
 <body>
 <header class="studio-header"><button id="studioHome" aria-label="Studio home"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#75dfc5" stroke-width="1.7"><path d="M16 3 28 16 16 29 4 16Z M11 11H21L11 21H21"/></svg>
 <strong>ZanZarah Studio</strong></button>
@@ -13,7 +13,7 @@
 <button id="save" class="icon-action" disabled aria-label="Save (Ctrl+S)" aria-keyshortcuts="Control+S" title="Save (Ctrl+S)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3z M7 3v6h9V3 M7 21v-8h10v8"/></svg></button>
 <details id="campaignActions" hidden><summary>Finalize campaign</summary><button id="build">Build campaign ZIP</button></details></header>
 <nav id="tabs"></nav>
-<main><section><div class="bar"><input id="query" type="search" placeholder="Search name, UID, value or script" aria-label="Search rows">
+<main><section><div class="bar"><button id="newFairy" hidden>+ New fairy</button><button id="simulate" hidden>Simulate</button><button id="newOpponent" hidden>+ NPC</button><select id="deckKind" hidden aria-label="Fairy assignments"><option value="starter">Starters</option><option value="enemy">NPC teams</option><option value="random">Random teams</option><option value="trade">Merchants</option><option value="reward">Lottery</option></select><input id="query" type="search" placeholder="Search name, UID, value or script" aria-label="Search rows">
 <label><input type="checkbox" id="only"> Edited only</label><label><input type="checkbox" id="raw"> Raw fields</label><div class="grow"></div><span id="scale" hidden>Low <i></i> High</span>
 <button id="prev" aria-label="Previous page">‹</button><span id="range"></span><button id="next" aria-label="Next page">›</button></div>
 <div class="grid"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div></section>

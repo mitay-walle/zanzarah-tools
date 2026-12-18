@@ -4,6 +4,8 @@ const palette = {
   neutral: [0xC4C4C4, 0x555555],
   origin: [0x57AEFF, 0x0F49BD],
   world: [0xFF6E40, 0xB73C15],
+  sound: [0x60CECA, 0x167A77],
+  effect: [0xE195FF, 0xA134B2],
   light: [0xFFC107, 0xC99700],
   trigger: [0xB2FF59, 0x2E7D32],
   dff: graphics,

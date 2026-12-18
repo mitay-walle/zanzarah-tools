@@ -10,7 +10,8 @@ module.exports=function(req,res,host,root,send){
   try{
    const request=JSON.parse(body)
    if(request.op==='savedMods')return send(res,JSON.stringify(savedMods(root)))
-   if(request.op==='deployment')return send(res,JSON.stringify(deployment(root)))
+   if(request.op==='origins')return send(res,JSON.stringify(origins(root)))
+   if(request.op==='deployment'){const {entries,orders}=deployment(root);return send(res,JSON.stringify({entries,orders}))}
    res.writeHead(400).end()
   }catch(e){send(res,JSON.stringify({error:e.code?'Check the installed game files.':e.message}))}
  })
@@ -48,7 +49,7 @@ function deployment(root){
    order.push(names.get(owner))
   }
  }
- return {entries,orders}
+ return {entries,orders,manifest}
 }
 
 // Studio only reads namespace, schema and key names. Values stay in the save.
@@ -70,4 +71,48 @@ function savedMods(root){
    return {name,owners:reader.inspect(data,dat)}
   }catch{return {name,invalid:true}}
  })
+}
+function origins(root){
+ const fs=require('node:fs'),path=require('node:path')
+ const {entries,orders,manifest}=deployment(root)
+ const {rows}=require('./merge-panel.js')(entries,orders)
+ const scenes={},scripts={}
+ const raw=require('./native.js')({},null)
+ // A whole FBS replacement has no field claims. Compare its scripts with
+ // the saved retail table by UID so unchanged scripts stay unmarked.
+ for(const db of [4,5]){
+  const rel=raw.filename(db)
+  const file=manifest.files.find(f=>f.relPath.replaceAll('\\','/').toLowerCase()===rel.toLowerCase())
+  if(!file||file.source==='__merged.root')continue
+  const name=path.join(root,rel)
+  if(!fs.existsSync(name+'.vortex_backup'))continue
+  const read=p=>{if(fs.statSync(p).size>33554432)throw Error('Table too large');return raw.rows(fs.readFileSync(p))}
+  const base=new Map(read(name+'.vortex_backup').map(r=>[r.uid,r.cells]))
+  for(const {uid,cells} of read(name))for(const j of db===4?[4]:[1,2,3,4,5]){
+   const expected=base.get(uid)?.[j]?.text||''
+   if(cells[j]?.text&&cells[j].text!==expected)scripts[db+'-'+uid+'-'+j]={ids:[file.source],active:[file.source],expected}
+  }
+ }
+ for(const r of rows){
+  const {db,key,uid,ids,active,conflict}=r
+  if(typeof db==='string'){
+   const [section,field]=key==='trigger'?['Triggers','trigger']:key.split('.')
+   const group=(scenes[db]??={})
+   ;(group[section+'/'+uid]??=[]).push({field,ids,active,conflict})
+  }else if(db===5||db===4){
+   const j=db===4?(key==='use'?4:0):['','trigger','init','update','defeated','victorious'].indexOf(key)
+   if(j>0)scripts[db+'-'+uid+'-'+j]={ids,active,conflict,expected:r.expected,parts:active.map(id=>r.kinds.get(id)==='subscriber'?r.values.get(id):null)}
+  }
+ }
+ return {scenes,scripts}
+}
+module.exports.origins=origins
+module.exports.fieldOrigins=root=>{
+ const {entries,orders}=deployment(root)
+ const {rows}=require('./merge-panel.js')(entries,orders)
+ const fields={}
+ for(const {db,uid,key,ids,conflict} of rows){
+  if(typeof db==='number')fields[db+'-'+uid+'-'+key]={ids,conflict}
+ }
+ return fields
 }

@@ -1,4 +1,5 @@
 import type { Plugin } from 'vite'
+import { createRequire } from 'node:module'
 import { existsSync,readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -48,6 +49,7 @@ export function windowTools(game?:string):Plugin {
         res.setHeader('Cache-Control','no-store')
         if(!post){
           if(req.url==='/sample')res.end(read('Sample.json'))
+          else if(req.url==='/inline-icons')res.end(JSON.stringify(createRequire(import.meta.url)(resolve(folder,'IDE/inline-icons.cjs')).catalog(game)))
           else if(req.url==='/overview')res.end(readFileSync(resolve(game,'Configs/ZanUI/Overview.json'),'utf8').replace(/^\uFEFF/,''))
           else res.writeHead(404).end()
           return

@@ -13,7 +13,14 @@ function zanOverrides(entries,orders){
    if(expected===undefined||JSON.stringify(row.expected)!==JSON.stringify(expected))row.stale=true
    row.values.set(id,value);row.kinds.set(id,kind)
   }
-  for(const scene of mod.scenes||[])for(const e of scene.edits)add(scene.name.toLowerCase(),e.key,'trigger',scene.sha256,e,'field')
+  for(const scene of mod.scenes||[]){
+   const db=scene.name.toLowerCase()
+   for(const e of scene.edits||[])add(db,e.key,'trigger',scene.sha256,e,'field')
+   for(const o of scene.objects||[])add(db,o.key,o.section+'.record',scene.sha256,o.record,'field')
+   for(const m of scene.models||[]){
+    for(const [field,value] of Object.entries(m.add?{add:m}:m.values))add(db,m.key,m.section+'.'+field,scene.sha256,value,'field')
+   }
+  }
   for(const r of mod.database?.sequence||[])add(r.db,'*','sequence',r.sha256,r,'field')
   for(const r of mod.database?.add||[])add(r.db,r.uid,"record",null,r,"field")
   for(const c of mod.database?.changes||[])add(c.db,c.uid,c.key,c.expected,c.value,'field')
@@ -64,7 +71,7 @@ else {
  const label=add('label')
  const only=document.createElement('input')
  only.type='checkbox'
- label.append(only,tr(' Conflicts only',' Только конфликты'))
+ label.append(only,tr(' Current mod conflicts',' Конфликты текущего мода'))
  const summary=add('p')
  summary.setAttribute('role','status')
  const states=add('details')
@@ -91,8 +98,10 @@ else {
  function render(){
   grid.replaceChildren()
   if(!view)return
-  const rows=view.rows.filter(r=>!only.checked||r.conflict)
-  summary.textContent=rows.length+' / '+view.rows.length+' · '+tr('Conflicts','Конфликты')+' '+view.rows.filter(r=>r.conflict).length
+  const project=typeof activeProject==='undefined'?localStorage.getItem('zan.activeProject')||'local':activeProject.id
+  const conflict=r=>project!=='local'&&r.conflict&&r.ids.includes(project)
+  const rows=view.rows.filter(r=>!only.checked||conflict(r))
+  summary.textContent=rows.length+' / '+view.rows.length+' · '+tr('Conflicts','Конфликты')+' '+view.rows.filter(conflict).length
   if(!view.rows.length)summary.textContent=tr('No deployed record patches','Нет развёрнутых патчей записей')
   if(!rows.length)return
   const table=document.createElement('table')
@@ -113,7 +122,7 @@ else {
   for(const r of rows){
    const line=table.insertRow()
    const title=cell(line,r.slot)
-   if(r.conflict)title.style.color='#ffc482'
+   if(conflict(r))title.style.color='var(--origin-conflict)'
    cell(line,r.stale?tr('Check base','Проверьте основу'):format(r.expected))
    for(const id of view.ids)cell(line,format(r.values.get(id)),r.active.includes(id))
    cell(line,r.active.join(' → '))

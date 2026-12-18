@@ -395,7 +395,7 @@ export function startStudio(scene: HTMLElement) {
       .catch(error => report(String(error)))
   },true)
   if(shared)gameOptions.append(button('Export SCN',FileDown,()=>exportScene(frame),true))
-  gameOptions.append(pack)
+  else gameOptions.append(pack)
   if (import.meta.env.DEV) gameOptions.append(button('Reconnect local folders',RotateCcw,() => { void connect() },true))
   const menu = node('details')
   menu.id = 'main-menu'

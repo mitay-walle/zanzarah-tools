@@ -219,7 +219,7 @@ function language(api,dialog,arenas){
  function signature(a){return a.name+(params[a.name]?'.'+params[a.name]:a.examples[0]?.slice(1)||'')}
  function parse(raw){
   const line=raw.trim(),cmd=line.match(/^.[a-zA-Z0-9_]*/)?.[0],entry=names.get(cmd)||ops.get(cmd)
-  if(!entry)return {error:'Unknown command '+cmd}
+  if(!entry)return {error:'Unknown command '+cmd+'. Press Ctrl+Space to see available commands.'}
   const rest=line.slice(cmd.length),args=rest.match(/\.(?:"(?:\\.|[^"\\])*"|-?\w+)/g)||[]
   if(args.join('')!==rest)return {error:'Use dot-separated arguments or a quoted string'}
   return {entry,args:args.map(s=>s.slice(1)),rest}
@@ -244,8 +244,58 @@ function language(api,dialog,arenas){
   }
   return level
  }
+ function fixes(source,lineNumber,raw){
+  const lines=source.split(/\r?\n/),line=lines[lineNumber-1]
+  const parts=tokens(line),{entry:a,args}=parse(translate(line,true))
+  if(!parts.length)return []
+  const fixes=[]
+  function replace(index,value,title){
+   const part=parts[index]
+   if(part)fixes.push({title,from:part.from,end:part.end,text:value})
+   else if(index===parts.length)fixes.push({title,from:line.trimEnd().length,end:line.length,text:'.'+value})
+  }
+  if(!a){
+   const word=parts[0].value
+   if(!raw&&/^[a-z]{3,}$/i.test(word)){
+    for(const c of api)if(c.name.toLowerCase()===word.toLowerCase()&&c.name!==word)
+     replace(0,c.name,'Correct command to '+c.name)
+   }
+   return fixes
+  }
+  if(['label','goto','choice'].includes(a.name)){
+   const labels=new Map(),used=new Set()
+   lines.forEach((text,i)=>{
+    const p=parse(text),id=p.args?.[0]
+    if(!p.entry)return
+    if(p.entry.name==='label'&&/^-?\d+$/.test(id)&&!labels.has(id))labels.set(id,i+1)
+    if(['label','goto','choice','setTalkLabels','subGame'].includes(p.entry.name))
+     p.args.forEach((v,j)=>{if(slot(p.entry,j)==='label')used.add(Number(v))})
+   })
+   if(a.name==='label'&&(!labels.has(args[0])||labels.get(args[0])<lineNumber)){
+    let free=1
+    while(used.has(free))free++
+    replace(1,String(free),'Rename this label to '+free+' here')
+   }else if(a.name!=='label'&&!labels.has(args[0])){
+    for(const [id,n] of [...labels].sort((a,b)=>Math.abs(a[1]-lineNumber)-Math.abs(b[1]-lineNumber)).slice(0,6))
+     replace(1,id,'Target label '+id+' on line '+n)
+   }
+  }
+  for(let i=0;i<=args.length;i++){
+   const key=slot(a,i),values=scriptEnums[key],value=args[i]
+   if(!values||values.includes(value))continue
+   if(value==null&&key!=='silent'&&key!=='encounterType')continue
+   if(key==='encounterType'&&!/^(-1|\d{1,4})$/.test(args[0]))continue
+   if(key==='actor'&&/^[a-f0-9]{1,8}$/i.test(value))continue
+   if(/^-?\d+$/.test(value)&&(key!=='encounterType'||['-1','0','1'].includes(value)))continue
+   values.forEach((v,n)=>{
+    if(values.length>8&&v.toLowerCase()!==value?.toLowerCase())return
+    replace(i+1,raw?String(n):v,a.name+' · '+key+' → '+v)
+   })
+  }
+  return fixes
+ }
  function analyze(source,owner){
-  const errors=[],labels=new Set(),jumps=[],output=[],long=[]
+  const errors=[],labels=new Map(),jumps=[],output=[],long=[]
   const warn=(line,message,severity='error')=>errors.push({line,message,severity})
   source.split(/\r?\n/).forEach((raw,index)=>{
    const line=index+1
@@ -271,23 +321,28 @@ function language(api,dialog,arenas){
     const key=slot(a,i),values=scriptEnums[key]
     if(values&&!values.includes(value)&&!(/^-?\d+$/.test(value)||key==='actor'&&/^[a-f0-9]{1,8}$/i.test(value)))warn(line,'Unknown '+key+' '+value)
    })
-   if(a.forms.length&&!a.forms.includes(args.length))warn(line,'Observed argument count for '+a.name+' is '+a.forms.join(' or '),'warning')
+   if(a.forms.length&&!a.forms.includes(args.length))warn(line,a.name+' usually takes '+a.forms.join(' or ')+' arguments. Found '+args.length+'.','warning')
    if(['!','J','"'].includes(a.op)){
     const uid=args[a.op==='"'?1:0]
     if(!/^[a-f0-9]{1,8}$/i.test(uid||''))warn(line,'Expected one to eight hexadecimal digits for dialogue UID')
-    else if(!dialog[uid.toUpperCase().padStart(8,'0')])warn(line,'Unknown dialogue UID '+uid,'warning')
+    else if(!dialog[uid.toUpperCase().padStart(8,'0')])warn(line,'Unknown dialogue UID '+uid+'. Check the Dialogue table.','warning')
    }
    if(['$','K','"'].includes(a.op)){
-    if(!/^-?\d+$/.test(args[0]))warn(line,'Expected numeric label')
-    if(a.op==='$'){if(labels.has(args[0]))warn(line,'Duplicate label '+args[0],'warning');labels.add(args[0])}
+    if(!/^-?\d+$/.test(args[0]))warn(line,'Expected a numeric label, e.g. 10.')
+    else if(a.op==='$'){
+     const id=args[0]
+     if(labels.has(id))errors.push({line,severity:'warning',relatedLine:labels.get(id),
+      message:'Duplicate label '+id+'. Remove the duplicate or choose a new number.'})
+     else labels.set(id,line)
+    }
     else jumps.push([line,args[0]])
    }
-   if(a.op==='!' && !(/^-?\d+$/.test(args[1])||scriptEnums.silent.includes(args[1])))warn(line,'Missing or invalid silent flag')
+   if(a.op==='!' && !(/^-?\d+$/.test(args[1])||scriptEnums.silent.includes(args[1])))warn(line,'Missing or invalid silent flag. End say with .Spoken or .Silent.')
   })
-  for(const [line,id] of jumps)if(!labels.has(id))warn(line,'Missing label '+id,'warning')
+  for(const [line,id] of jumps)if(!labels.has(id))warn(line,'Missing label '+id+'. Add label.'+id+' or correct the jump target.','warning')
   return {errors,compiled:output.join('\n')+'\n',expanded:long.join('\n')+'\n'}
  }
- return {firstFairyLevel,translate,literals,ids,category,context,dialogue,tokens,explain,analyze,complete,signature,parse,hints,format,slot}
+ return {fixes,firstFairyLevel,translate,literals,ids,category,context,dialogue,tokens,explain,analyze,complete,signature,parse,hints,format,slot}
 }
 if(typeof module!=='undefined')module.exports=language
 

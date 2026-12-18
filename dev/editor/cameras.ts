@@ -46,7 +46,7 @@ export function cameras(element: HTMLElement) {
   const T = (window as Window & typeof globalThis & { THREE: Engine }).THREE
   let active = 'view'
   const views = new Map<string, { drawFlares:ReturnType<typeof flareView>; state:ReturnType<typeof sceneState>; focus:()=>void; canvas: HTMLCanvasElement; lens: Lens; context: CanvasRenderingContext2D | null }>()
-  frame.addEventListener('flare-camera',event => {
+  frame.addEventListener('placement-camera',event => {
     const current = views.get(active)
     const view = current?.canvas.clientWidth ? current : [...views.values()].find(v => v.canvas.clientWidth)
     ;(event as CustomEvent).detail.camera = view?.lens ?? frame.camera

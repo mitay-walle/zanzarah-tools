@@ -42,12 +42,14 @@ th:nth-child(-n+2){left:0;z-index:3}
 th:nth-child(2){left:44px}
 tr.selected td.icon{box-shadow:inset 3px 0 var(--accent)}
 /* Leave the text, sticky columns and stat bars untouched. */
-td.mod-value,.field label.mod-value{
-  --corner:#89aaa8;
-  background-image:linear-gradient(225deg,var(--corner) 50%,transparent 51%);
-  background-repeat:no-repeat;background-position:top right;background-size:7px 7px
+td.mod-value:nth-child(n+3),.field label.mod-value{position:relative}
+.mod-value[data-origin=other]{--corner:var(--origin-other)}
+.mod-value[data-origin=current]{--corner:var(--origin-current)}
+.mod-value[data-origin=conflict]{--corner:var(--origin-conflict)}
+.mod-value::before{
+  content:'';position:absolute;top:0;right:0;z-index:1;pointer-events:none;
+  width:0;height:0;border-top:8px solid var(--corner);border-left:8px solid transparent
 }
-:root[data-theme=light] .mod-value{--corner:#548481}
 .field label.mod-value{padding-right:10px}
 #pending{color:#ffcb83!important}
 #title{padding:13px 16px;font-weight:600;font-size:16px;overflow-wrap:anywhere}
@@ -143,3 +145,22 @@ body header #mode{max-width:clamp(112px,20vw,180px)}
  .field:has(.jump) .jump{grid-area:2/2}
  .field:has(.jump) button:not(.jump){grid-area:2/3}
 }
+.studio-fairy{width:min(540px,92vw);max-height:90vh;background:var(--panel);color:inherit;border:0;padding:18px;box-shadow:0 12px 40px #0007}
+.studio-fairy::backdrop{background:#0007}
+.studio-fairy form{display:grid;gap:8px}
+.studio-fairy strong{display:flex;align-items:center;justify-content:space-between}
+.studio-fairy label:not([hidden]){display:grid;grid-template-columns:34% minmax(0,1fr);align-items:center;color:var(--muted)}
+.studio-fairy :is(input,textarea,select){min-width:0;max-width:100%}
+.studio-fairy pre{max-height:40vh;overflow:auto;line-height:1.55}
+.studio-fairy img{justify-self:center}
+.studio-fairy output{overflow-wrap:anywhere;color:#f49384}
+.studio-fairy button[type=submit]{background:var(--accent);color:#152629}
+#rows img{width:30px;height:30px;object-fit:contain}
+main.deck-view{grid-template-columns:1fr}
+.deck-view aside{display:none}
+.deck-view td{padding:3px 7px}
+.deck-view td:first-child{max-width:185px}
+.deck-view td input{width:7em}
+.deck-view td select{width:100%;min-width:170px}
+.deck-view td button{color:inherit;background:transparent}
+.deck-view td:first-child{position:static}

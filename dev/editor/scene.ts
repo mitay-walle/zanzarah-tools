@@ -1,3 +1,4 @@
+import { spatialType } from './spatial'
 import type { Entity } from './history'
 import { backdropScene, CommonPaths, dom, type Loader, type Scene } from 'virtual:zanzarah'
 
@@ -83,17 +84,38 @@ export function sceneEntity(scene: Scene,files:SceneFiles) {
   for (const [type, component, entries] of [
     ['model_v3', 'z-model', scene.Models_v3?.models],
     ['fo_model_v4', 'z-fo-model', scene.FOModels_v4?.models],
-    ['light', 'z-light', scene.Lights?.lights],
     ['trigger', 'z-trigger', scene.Triggers?.triggers],
   ] as const) {
+    const seen=new Map<number,number>()
     for (const entry of entries ?? []) {
-      children.push(editable({ [component]: entry, 'z-entity': { type } }))
+      const child=editable({ [component]: entry, 'z-entity': { type } })
+      const section=type==='trigger'?'Triggers':type==='model_v3'?'Models_v3':type==='fo_model_v4'?'FOModels_v4':''
+      if(section && typeof entry.id==='number'){
+        const nth=seen.get(entry.id)??0
+        child.dataset.mergeKey=section+'/'+entry.id+':'+nth
+        seen.set(entry.id,nth+1)
+      }
+      children.push(child)
+    }
+  }
+  for(const [section,entries] of [
+    ['DynamicModels',scene.DynamicModels?.models],['Lights',scene.Lights?.lights],['3DSamples_v2',scene['3DSamples_v2']?.samples],
+    ['Effects',scene.Effects?.effects],['Effects_v2',scene.Effects_v2?.effects],
+  ] as const){
+    const seen=new Map<number,number>()
+    for(const [index,row] of (entries??[]).entries()){
+      const child=editable({'z-entity':{type:spatialType(section)},'z-spatial':{section,row}})
+      const id=section==='DynamicModels'?index:Number(row.id),nth=seen.get(id)??0
+      child.dataset.mergeKey=section+'/'+id+':'+nth
+      seen.set(id,nth+1)
+      children.push(child)
     }
   }
   const root = entity({
     selectable: true, 'z-scene': { scene },
     position: origin ? origin.map(n => -n).join(' ') : '0 0 0',
   }, ...children)
+  root.dataset.spatial=''
   root.addEventListener('loaded',() => {
     Promise.all([previewScene(root,files),previewSky(root,files,scene.Backdrop?.fileName)]).catch(error => root.dispatchEvent(new CustomEvent('asset-error',{
       bubbles:true,detail:String(error),

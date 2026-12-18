@@ -15,7 +15,8 @@ function scan(root,split){
  return result.sort((a,b)=>a.id-b.id)
 }
 // Record known NPC placements. Unknown placements still need a warning.
-function placements(root,split){
+function placements(root,split,withScenes=false){
+ const scenes={}
  const dir=path.join(root,'Resources','Worlds'),result={}
  for(const file of fs.readdirSync(dir)){
   if(!/^sc_\d{4}\.scn$/i.test(file))continue
@@ -24,11 +25,20 @@ function placements(root,split){
     const kind=row.readUInt32LE(24)
     if(kind!==3&&kind!==8)continue
     const uid=row.readUInt32LE(28).toString(16).padStart(8,'0').toUpperCase()
+    const ids=scenes[uid]??=[]
+    const scene=file.slice(0,-4).toLowerCase()
+    if(!ids.includes(scene))ids.push(scene)
     const types=result[uid]??=[]
     if(!types.includes(kind))types.push(kind)
    }
   }catch{ /* Partial scene catalog. Never infer safety from a missing row. */ }
  }
- return result
+ if(!withScenes)return result
+ const names={}
+ try{
+  const npcs=require('./campaign.cjs').unpack(5,fs.readFileSync(path.join(root,'Data/_fb0x05.fbs')))
+  for(const uid of Object.keys(result))if(npcs[uid])names[uid]=npcs[uid].internalName
+ }catch{ /* Scene references are still useful without the database. */ }
+ return {types:result,scenes,names}
 }
 module.exports={scan,placements}

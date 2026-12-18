@@ -16,8 +16,46 @@ Fill list accepts one item per line with four fields separated by | in the order
 
 Use A/D or left/right to adjust a focused slider, W/S or up/down for a scrollbar. The other axis moves focus.
 
-Export JSON saves a separate file. To deploy a window use Configs/ZanUI/Overview.json in a mod overriding the Modding Tools layout. Keep a backup. The game opens this layout from Settings. For 640 × 480 game UI keep the window within those bounds.
+Export JSON saves a separate file. To deploy a window use Configs/ZanUI/Overview.json in a mod overriding the Modding Foundation layout. Keep a backup. The game opens this layout from Settings. For 640 × 480 game UI keep the window within those bounds.
 ## Tooltips
 
 Set the optional `tooltip` field in Control or use a translation key like `@cameraHelp`. The UI Kit renderer wraps the text beside the pointer on the side with more room. Only visible controls respond inside a scrollRect. Dragging or opening a dropdown hides the hint. Keep text short for the 640 × 480 layout.
 
+
+## UI Kit · Inline icons
+
+See [Extensible sprite atlases](Merge.md#extensible-sprite-atlases) for UID ownership, frame mapping, merging and reorder tests.
+
+Open More → Window Designer → Icons. Pick the base font used by the game label, then an atlas or All atlases. Search for a code such as {34}, a sheet name or an item in the game's language. Click a tile to copy the game code. The hover text shows the actual bitmap and scale. Close and reopen Icons after changing the deployed files.
+
+For a Window Designer icon or item control use the sheet and zero-based index printed below the tile. For example, use sheet ITM000 and index 4 for the elf coin. The native game's brace syntax belongs in game strings. The UI Kit richText control uses its own square-bracket syntax.
+
+### Native game labels
+
+The first decimal digit selects a slot on the base font. The remaining one to three digits select a zero-based frame. Leading zeroes in the frame are optional. The game rendered {34}, {304} and {3004} as the same coin. An ID is meaningful only on a font with the corresponding slot. Do not remove zeroes from the slot itself.
+
+| Base font | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| FNT000 | — | FSP000 | ITM000 | CLS000 | — | LOG000 | CLS001 |
+| FNT001 | INF000 | — | — | — | — | — | — |
+| FNT002 | INF000 | FSP000 | ITM000 | CLS000 | CLS001 | — | — |
+| FNT003 | — | FSP000 | ITM000 | — | — | LOG000 | CLS001 |
+
+Dashes include font links and absent slots. FNT004 has no registered icon sheets. The table uses logical font names, including on localized installations. The original executable registers alternatives at 0x43661B–0x43687C. Compare the independent [zzio preload table](https://github.com/Helco/zzio/blob/16a1aa90e818e8b568727f7480d5835c22b5ad35/zzre/assets/UIPreloadAsset.cs).
+
+| Sheet | Original frames | Contents |
+| --- | --- | --- |
+| INF000 | 0–19 | Status marks, arrows, effects and rating dots. The last marker is a one-pixel edge. |
+| FSP000 | 0–19 | Orbs, arrows, spacer, kick and warning symbols |
+| ITM000 | 0–83 | Inventory pictures. The active game database supplies item names. Some slots have no item. |
+| CLS000 | 0–14 | Square spell classes, including empty and extra slots |
+| CLS001 | 0–14 | Round spell classes, including empty and extra slots |
+| LOG000 | 0–1 | Funatics and THQ |
+
+The viewer reads Resources/Bitmaps first, then the matching directory inside DATA_0.PAK. It uses frame end markers in the top row. It checks both source and output hashes and dimensions in ZUI2.json before using an upscale. A mismatched atlas falls back as a whole. A larger inventory sheet can include new items. Never assume that index 83 is the last one.
+
+### Verified in a private game session
+
+The test redirected the Campaign button to the original credits screen and changed only the two test labels in a private copy. The title rendered {100} heart, {101} star, {104} green sparkles, {105} arrow, {1017} filled and {1018} empty dot. The body rendered {205} and {217} warning symbols, {300} potion, {304} coin, {306} crystal, {6000} Funatics, {6001} THQ and {701} through {706} round class icons. These examples were rendered by the game. Other frames in the browser are atlas previews.
+
+The executable also builds item codes with {3%d} and class codes with {4%02d} and {5%02d}. Those are construction templates. Copy the completed numeric code. A tab such as {t090}, a formatted span such as {4*Text} and the credits line break ~ are separate commands.

@@ -43,7 +43,7 @@ function nativeScripts(commands,language){
    const displayName=textById.get(nameId)
    for(const i of db===5?[1,2,3,4,5]:[4]){
     const cell=cells[i]
-    if(!cell?.text.trim()&&!(cell?.text!=null&&includeEmpty.has(db+'-'+uid+'-'+i)))continue
+    if(!cell?.text.trim()&&!(cell?.text!=null&&(includeEmpty===true||includeEmpty.has(db+'-'+uid+'-'+i))))continue
     if(cell.type!==0 || !(db===5?cell.col===23+i:[19,32].includes(cell.col)) ||
        tables[db][cell.offset+cell.size-1]!==0 || /[^\x01-\x7f]/.test(cell.text))throw Error('Unsupported script field '+uid)
     const type=db===4?'Item':['','Trigger','Init','Update','Defeated','Victorious'][i]
@@ -61,7 +61,7 @@ function nativeScripts(commands,language){
  }
  function compile(tables,project){
   if(project?.version!==1||!Array.isArray(project.scripts)||!project.scripts.length)throw Error('Expected a version 1 script mod')
-  const {scripts,dialog,api}=catalog(tables),lang=language(api,dialog)
+  const {scripts,dialog,api}=catalog(tables,new Set(project.scripts.map(s=>s.id))),lang=language(api,dialog)
   const patches=new Map(),seen=new Set()
   for(const {id,source,expected} of project.scripts){
    const entry=scripts.find(s=>s.id===id)

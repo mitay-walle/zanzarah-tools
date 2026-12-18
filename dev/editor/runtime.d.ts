@@ -8,6 +8,15 @@ declare module 'virtual:zanzarah' {
     Backdrop?: { fileName: string }
     Models_v3?: { models: Attributes[] }
     FOModels_v4?: { models: Attributes[] }
+    '3DSamples_v2'?: {samples:Attributes[]}
+    Effects?: {effects:Attributes[]}
+    Effects_v2?: {effects:Attributes[]}
+    DynamicModels?: {models:Attributes[]}
+    Behaviours?: {behaviours:{type:number;modelId:number}[]}
+    TextureProperties?: {properties:{fileName:string;footstepSound:number}[]}
+    WaypointSystem?: {_v5:{_unknownVector1:number[];_unknownArray1:number[];_unknownArray2:number[]}[]}
+    Music?:{_unknownValue:number}
+    AmbientSound?:{_unknownValue:number}
     Lights?: { lights: Attributes[] }
     Triggers?: { triggers: Attributes[] }
   }
@@ -22,7 +31,7 @@ declare module 'virtual:zanzarah' {
     clear(): void
     loadFile(name: string,signal?:AbortSignal,restore?:boolean): Promise<void>
   }
-  export function placeFlare(root:object,camera:object):number[]
+  export function placementPoint(root:object,camera:object,surface:boolean):number[]
   export function projectFlare(entity:object,camera:object,world:object|null):{x:number;y:number;cos:number;distance:number}|undefined
   export function backdropScene(url:string):Promise<import('./viewport').Object3D & {position:{copy(point:object):void}}>
   export function selectionBounds(root:object):{center:{x:number;y:number;z:number};radius:number}

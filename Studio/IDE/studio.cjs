@@ -1,5 +1,78 @@
 const http=require('node:http'),path=require('node:path'),fs=require('node:fs')
 const root=process.env.ZAN_GAME || require('./db.cjs').root
+// Author only changes that the installed merge compiler can reproduce exactly.
+function sceneDelta(name,base,data){
+ const {split,models,combineScenes}=require('./scenes.cjs')
+ const old=split(base).rows,rows=split(data).rows
+ const edits=[],patches=[]
+ function anchors(after,before){
+  const anchors=new Map()
+  let next
+  for(const key of [...after.keys()].reverse()){
+   if(before.has(key))next=key
+   else anchors.set(key,next)
+  }
+  return anchors
+ }
+ const targets=anchors(rows,old)
+ for(const key of old.keys())if(!rows.has(key))edits.push({key,value:null})
+ for(const [key,b] of rows){
+  if(old.get(key)?.equals(b))continue
+  const word=i=>b.readUInt32LE(i),vec=(i,n=3)=>Array.from({length:n},(_,k)=>b.readFloatLE(i+4*k))
+  const end=48+word(44),shape=['box','sphere','point'][word(4)]
+  const value={id:word(0),shape,look:word(8),direction:vec(12),kind:word(24),
+   args:[28,32,36,40].map(word),text:b.toString('latin1',48,end),position:vec(end)}
+  if(shape==='box')value.end=vec(end+12)
+  if(shape==='sphere')value.radius=b.readFloatLE(end+12)
+  edits.push({key,before:targets.get(key),value})
+ }
+ for(const section of ['Models_v3','FOModels_v4']){
+  if(!base.includes('['+section+']'))continue
+  const {rows:before,layout}=models(base,section),after=models(data,section).rows
+  const targets=anchors(after,before)
+  for(const [key,{name,body}] of after){
+   const prev=before.get(key),values={}
+   if(name!==prev?.name)values.name=name
+   for(const [field,start,n] of [['position',0,3],['direction',12,3],[layout.vector,24,layout.count]]){
+    if(!prev||!body.subarray(start,start+n*4).equals(prev.body.subarray(start,start+n*4)))
+     values[field]=Array.from({length:n},(_,k)=>body.readFloatLE(start+k*4))
+   }
+   const color=body.readUInt32LE(layout.color)
+   if(color!==prev?.body.readUInt32LE(layout.color))values.color=color
+   if(!prev)values.flags=body.toString('hex',layout.color+4)
+   if(Object.keys(values).length)patches.push({section,key,values,...prev?{}:{add:true,before:targets.get(key)}})
+  }
+ }
+ const scene={name,sha256:require('node:crypto').createHash('sha256').update(base).digest('hex')}
+ const objects=require('./spatial.cjs').differences(base,data)
+ if(objects.length)scene.objects=objects
+ if(edits.length)scene.edits=edits
+ if(patches.length)scene.models=patches
+ const files={}
+ if(edits.length||patches.length||objects.length)combineScenes(root,[{modId:'review',scenes:[JSON.parse(JSON.stringify(scene))]}],files,[],()=>base)
+ if(!Object.values(files)[0]?.equals(data))throw Error(name+' · Unsupported scene changes. Check triggers, models, lights, sounds and effects.')
+ return {scene}
+}
+function resourceDelta(file,data){
+ const scene=/^Resources\/Worlds\/(s[cd]_\d{4}(?: - [\p{L} ]+)?|md_[a-zA-Z0-9_]+)\.scn$/iu.exec(file)
+ if(!scene&&!/^Resources\/(?:Textures\/(?:[\w-]+\/)*[\w-]+\.(?:bmp|dds)|Audio\/(?:[\w-]+\/)*[\w-]+\.wav)$/i.test(file))throw Error('Unsupported merge resource: '+file)
+ const source=path.join(root,file)
+ if(fs.statSync(source).size>33554432)throw Error('Resource exceeds 32 MiB')
+ const base=fs.readFileSync(source)
+ if(base.equals(data))return {}
+ if(scene)return sceneDelta(scene[1],base,data)
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'studio-delta-'))
+ try{
+  const edited=path.join(dir,'edited'),out=path.join(dir,'out.json')
+  fs.writeFileSync(edited,data,{flag:'wx'})
+  const compiler=require('./asset-merge.cjs')
+  compiler.generate(root,'review',file,edited,out)
+  const mod=JSON.parse(fs.readFileSync(out,'utf8')),files={}
+  compiler.combine(root,[mod],files,[])
+  if(!Object.values(files)[0]?.equals(data))throw Error('Unsupported changes: '+file)
+  return {asset:mod.assets[0]}
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+}
 let reported=false
 const workspace=path.resolve(__dirname,'../workspace')
 const hasWorkspace=fs.existsSync(path.join(workspace,'index.html'))
@@ -13,6 +86,7 @@ let buildingLocale=false
 const dev=path.resolve(__dirname,'../../../zanzarah-tools/dev')
 const local=fs.existsSync(path.join(__dirname,'profiler.mjs'))
 const profilerPath=local?__dirname:path.join(dev,'editor')
+const fairyEngine=()=>require(local?'./fairy-engine.cjs':'../fairy-engine.cjs')
 const artwork=require('./artwork.cjs')
 const followTabs=process.env.ZAN_STUDIO_LIFETIME==='tabs'
 let tabs=0,exitTimer=followTabs?setTimeout(()=>process.exit(0),90000):null
@@ -69,6 +143,17 @@ const server=http.createServer((req,res)=>{
     .then(data=>send(res,JSON.stringify(data)))
     .catch(error=>res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({error:String(error)})))
  }
+ if(req.url==='/resource-delta'&&req.method==='POST'&&req.headers.host===host&&
+    req.headers.origin==='http://'+host&&req.headers['sec-fetch-site']==='same-origin'&&
+    req.headers['content-type']==='application/octet-stream'&&Number(req.headers['content-length'])<=33554432){
+   const chunks=[]
+   req.on('data',chunk=>chunks.push(chunk))
+   req.on('end',()=>{
+    try{send(res,JSON.stringify(resourceDelta(decodeURIComponent(req.headers['x-resource']),Buffer.concat(chunks))))}
+    catch(err){send(res,JSON.stringify({error:err.message}))}
+   })
+   return
+ }
  if(req.url==='/tables/api' && req.method==='POST' && req.headers.host===host &&
     req.headers.origin==='http://'+host && req.headers['content-type']==='application/json' &&
     req.headers['sec-fetch-site']==='same-origin' && Number(req.headers['content-length'])<=4000000){
@@ -76,7 +161,20 @@ const server=http.createServer((req,res)=>{
    req.setEncoding('utf8')
    req.on('data',chunk=>body+=chunk)
    req.on('end',async()=>{
-     try{send(res,JSON.stringify(await require('./tables.cjs').handle(root,JSON.parse(body))))}
+     try{
+       const input=JSON.parse(body)
+       const fairyBuild=input.mode==='game'&&input.op==='save'&&input.add?.length
+       let result=await require('./tables.cjs').handle(root,fairyBuild?{...input,op:'open'}:input)
+       if(fairyBuild){
+         if(result.revision!==input.revision)throw Error('Database changed. Reopen the project.')
+         result=fairyEngine().validate(root,input)
+       }
+       if(input.op==='open'&&input.mode==='game'){
+         try{result.fieldOrigins=require('./merge-http.cjs').fieldOrigins(root)}
+         catch(error){console.warn('Field attribution unavailable:',error.message)}
+       }
+       send(res,JSON.stringify(result))
+     }
      catch(err){send(res,JSON.stringify({error:err.message}))}
    })
    return
@@ -103,6 +201,10 @@ const server=http.createServer((req,res)=>{
  }
  if(req.headers.host!==host||req.method!=='GET'||(req.headers.origin&&req.headers.origin!=='http://'+host))throw Error()
  let url=new URL(req.url,'http://'+host),p=url.pathname
+ if(p==='/inline-icons'||p==='/zan-ui/inline-icons'){
+  if(req.headers['sec-fetch-site']!=='same-origin'||req.headers['x-zz-editor']!=='1')throw Error()
+  return send(res,JSON.stringify(require('./inline-icons.cjs').catalog(root)))
+ }
  if(p==='/merge-panel.js')return send(res,fs.readFileSync(path.join(__dirname,'merge-panel.js')),'application/javascript')
  if(p==='/locale-panel.js')return send(res,fs.readFileSync(path.join(__dirname,'locale-panel.js')),'application/javascript')
  if(p==='/__zz/session' && followTabs && req.headers['sec-fetch-site']==='same-origin' && req.headers.accept==='text/event-stream')return attachTab(res)
@@ -177,12 +279,23 @@ const server=http.createServer((req,res)=>{
    monitor??=import(require('node:url').pathToFileURL(source).href).then(m=>m.runtimeProfiler(path.resolve(root)))
    return monitor.then(m=>m.sample()).then(data=>send(res,JSON.stringify(data))).catch(()=>{res.writeHead(503);res.end()})
  }
- if(p==='/npc-placements')return send(res,JSON.stringify(require('./arenas.cjs').placements(root,require('./scenes.cjs').split)))
+ if(/^\/fairy-portrait\/[A-F0-9]{8}$/.test(p)&&req.headers['sec-fetch-site']==='same-origin'){
+   const png=fairyEngine().portrait(root,p.slice(-8))
+   res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'no-store'});return res.end(png)
+ }
+ if(p==='/npc-placements'||p==='/script-placements')return send(res,JSON.stringify(require('./arenas.cjs').placements(root,require('./scenes.cjs').split,p==='/script-placements')))
  if(p==='/arenas')return send(res,JSON.stringify(require('./arenas.cjs').scan(root,require('./scenes.cjs').split)))
  if(/^\/table[2456]$/.test(p))return send(res,fs.readFileSync(path.join(root,'Data','_fb0x0'+p.at(-1)+'.fbs')),'application/octet-stream')
  if(p==='/jszip.min.js')return send(res,fs.readFileSync(path.join(__dirname,'node_modules/jszip/dist/jszip.min.js')),'application/javascript')
+ if(p==='/markdown-it.js'||p==='/script-ide/markdown-it.js')return send(res,fs.readFileSync(path.join(__dirname,'node_modules/markdown-it/dist/browser/markdown-it.umd.min.js')),'application/javascript')
  if(p==='/data'){const db=require('./db.cjs');return send(res,JSON.stringify({scripts:db.scripts,dialog:db.dialog,api:db.api}))}
  if(p==='/sample')return send(res,fs.readFileSync(path.resolve(__dirname,'../Sample.json'),'utf8').replace(/^\uFEFF/,''))
+ if(p==='/review-mods-layout'){
+  if(req.headers['sec-fetch-site']!=='same-origin')throw Error()
+  const file=path.join(root,'Configs','ZanUI','Mods.json')
+  if(!fs.existsSync(file)||fs.realpathSync(file).toLowerCase()!==file.toLowerCase()||fs.statSync(file).size>1048576)return res.writeHead(404).end()
+  return send(res,JSON.stringify(JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''))))
+ }
  if(p==='/overview')return send(res,JSON.stringify(require('./tools.cjs').run('ui_overview')))
  if(hasWorkspace&&p.startsWith('/script-ide/')){
    p=p.slice('/script-ide'.length)
@@ -190,7 +303,7 @@ const server=http.createServer((req,res)=>{
    if(p==='/index.html')return send(res,fs.readFileSync(path.join(workspace,'embedded.html')),'text/html')
  }
  if(p==='/'||p==='/index.html')return send(res,artwork.header(fs.readFileSync(path.join(__dirname,'index.html'),'utf8')),'text/html')
- if(!['/studio-theme.css','/reference.js','/reference/zzdocs.json','/tables.html','/tables.js','/tables.css','/index.html','/native.js','/commands.json','/Healing.zan.json','/language.js','/app.js','/designer.js','/designer.css','/mod.css','/style.css'].includes(p)&&!/^\/vs\/[a-z0-9._/-]+$/i.test(p))throw Error()
+ if(!['/studio-theme.css','/reference.js','/reference/zzdocs.json','/tables.html','/tables.js','/fairies.js','/encounters.js','/tables.css','/index.html','/native.js','/origins.js','/commands.json','/Healing.zan.json','/language.js','/app.js','/designer.js','/designer.css','/mod.css','/style.css'].includes(p)&&!/^\/vs\/[a-z0-9._/-]+$/i.test(p))throw Error()
  let file=p.startsWith('/vs/')?path.resolve(vs,p.slice(4)):path.join(__dirname,p)
  if(p.startsWith('/vs/')&&!file.startsWith(vs+path.sep))throw Error()
  const type={'.json':'application/json','.html':'text/html','.js':'application/javascript','.css':'text/css','.ttf':'font/ttf'}[path.extname(file)]

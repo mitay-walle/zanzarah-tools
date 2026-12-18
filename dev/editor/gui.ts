@@ -1,7 +1,9 @@
+import { creationButton, addFlare, triggerFields } from './creation'
+import { encounterInspector } from './encounters'
 import { sceneKind, sceneLabel } from './scene-kind'
 import { triggerKinds, triggerLabel, type Trigger } from '../triggers'
 import { DoorOpen, UserRound, Route, PawPrint, Camera, Cloud, Package, Hand, Users } from 'lucide'
-import { flareName, flareInspector, addFlare } from './flares'
+import { flareName, flareInspector } from './flares'
 import { previewScene } from './scene'
 import { materials } from './materials'
 import { projectFolders } from './folders'
@@ -13,6 +15,8 @@ import { localeDetails, localeTags } from './asset-locales'
 import { inspectTexture, isImage } from './images'
 import { inspectorPreview, preview, thumbnails } from './preview'
 import { ArrowLeft, ArrowRight, Box, Boxes, ChevronDown, ChevronRight, Eye, EyeOff, File, FileBox, FileMusic, FolderOpen, Image, Layers, Lightbulb, Sun, MapPin, Search, Trash2, Upload } from 'lucide'
+import { environmentInspector } from './environment'
+import { spatialName, spatialInspector, location } from './spatial'
 import { gizmoColor, saveScene, type Loader } from 'virtual:zanzarah'
 import { edit, transform, applyTransform, type Entity, type Selection } from './history'
 import { button, icon, node } from './ui'
@@ -72,6 +76,7 @@ function triggerDetails(data:Trigger) {
 
 export function nameOf(el: Entity) {
   const c = el.components
+  if(c['z-spatial']?.data)return spatialName(c['z-spatial'].data)
   const trigger = c['z-trigger']?.data
   if (trigger) return flareName(el) || triggerLabel(trigger,t)
   return el.dataset.asset || c['z-model']?.data?.fileName || c['z-fo-model']?.data?.fileName ||
@@ -564,6 +569,24 @@ function toggle(el: Entity) {
   edit(el, 'Visibility', before, !before, (target,value) => target.setAttribute('visible',String(value)))
 }
 
+type Origin={field:string;ids:string[];active:string[];conflict:boolean}
+let sceneOrigins:Record<string,Record<string,Origin[]>>={}
+function ownership(el:HTMLElement) {
+  const name=el.closest<HTMLElement>('[data-asset]')?.dataset.asset?.split(/[\\/]/).pop()?.replace(/\.scn$/i,'').toLowerCase()
+  const rows=name&&el.dataset.mergeKey?sceneOrigins[name]?.[el.dataset.mergeKey]:undefined
+  if(!rows?.length)return
+  const project=(window.frameElement as (HTMLIFrameElement & {studioMod?:{id:string}})|null)?.studioMod?.id
+  const own=(r:Origin)=>!!project&&project!=='local'&&r.ids.includes(project)
+  const conflict=rows.some(r=>r.conflict&&own(r))
+  const kind=conflict?'conflict':rows.some(own)?'current':'other'
+  const ru=localStorage.getItem('zz.language')==='ru'
+  const detail=rows.map(r=>r.ids.map(id=>{
+    const author=r.active.includes(id)
+    const prefix=author?(ru?'Изменено модом: ':'Changed by mod: '):(ru?'Перекрытый мод: ':'Overridden mod: ')
+    return (r.conflict&&own(r)?'⚠ ':'')+r.field+' · '+prefix+id.replace(/-local$/,'').replace(/-/g,' ')
+  }).join('\n')).join('\n')
+  return {detail,conflict,names:[...new Set(rows.flatMap(r=>r.active))].join(', '),color:`var(--origin-${kind}, #b09bcc)`}
+}
 export function hierarchy(frame: Editor, target: HTMLElement, particleTree:()=>((list:HTMLElement,query:string)=>void) | undefined) {
   let particles = false
   let sceneQuery = ''
@@ -571,8 +594,22 @@ export function hierarchy(frame: Editor, target: HTMLElement, particleTree:()=>(
   const element = node('section','hierarchy panel')
   const list = node('div','scroll')
   const search = filter('Find an object',render)
+  async function loadOrigins(){
+    try{
+      const data=await fetch('/merge',{method:'POST',headers:{'Content-Type':'application/json','X-ZZ-Editor':'1'},body:'{"op":"origins"}'}).then(r=>r.json())
+      if(!data.scenes)throw Error(data.error)
+      sceneOrigins=data.scenes
+      render()
+      frame.dispatchEvent(new Event('deployment-loaded'))
+    }catch{sceneOrigins={};render()}
+  }
+  void loadOrigins()
+  window.addEventListener('focus',()=>{void loadOrigins()})
   const collapsed = new Set((localStorage.getItem('zz.collapsed') ?? '').split('\n').filter(Boolean))
-  element.append(search.wrapper,list)
+  const create=creationButton(frame,()=>activeScene(frame))
+  const bar=node('div','filter-row')
+  bar.append(create,search.wrapper)
+  element.append(bar,list)
   function render() {
     const tree = particleTree()
     if (particles !== Boolean(tree)) {
@@ -581,6 +618,7 @@ export function hierarchy(frame: Editor, target: HTMLElement, particleTree:()=>(
       particles = Boolean(tree)
       list.scrollTop = 0
     }
+    create.disabled=!!tree||!activeScene(frame)
     const query = search.input.value.trim().toLowerCase()
     if (tree) return tree(list,query)
     list.replaceChildren()
@@ -601,7 +639,7 @@ export function hierarchy(frame: Editor, target: HTMLElement, particleTree:()=>(
         render()
       })
       if (!children.length) collapse.style.visibility = 'hidden'
-      const shape = flareName(el) ? Sun : type === 'trigger' ? triggerIcons.get(triggerGroup(el) ?? '') ?? MapPin : type === 'light' ? Lightbulb : children.length ? Boxes : Box
+      const shape = flareName(el) ? Sun : type === 'trigger' ? triggerIcons.get(triggerGroup(el) ?? '') ?? MapPin : type === 'sound' ? FileMusic : type === 'effect' ? Sun : type === 'light' ? Lightbulb : children.length ? Boxes : Box
       const pick = button(title, shape, () => {})
       // Selection rebuilds the rows between clicks, so track the underlying entity.
       pick.onclick = event => {
@@ -618,13 +656,20 @@ export function hierarchy(frame: Editor, target: HTMLElement, particleTree:()=>(
       const visible = el.object3D.visible
       const eye = button(visible ? 'Hide object' : 'Show object',visible ? Eye : EyeOff, () => toggle(el))
       row.setAttribute('aria-selected',String(selected === el))
+      const source=ownership(el)
+      if(source){
+        const tag=node('small','',source.conflict?'⚠':'●')
+        tag.style.color=source.color
+        tag.title=row.title=source.detail
+        pick.prepend(tag)
+      }
       row.append(collapse,pick,eye)
-      if ((title + ' ' + type).toLowerCase().includes(query)) list.append(row)
+      if ((title+' '+type+' '+(source?.detail??'')).toLowerCase().includes(query)) list.append(row)
       if (!query && collapsed.has(key)) return
       const groups = new Map<string,Entity[]>()
       for (const child of children) {
         const kind = typeOf(child)
-        const label = kind === 'trigger' ? triggerGroup(child) ?? 'Triggers' : kind === 'light' ? 'Lights' :
+        const label = kind === 'trigger' ? triggerGroup(child) ?? 'Triggers' : kind === 'light' ? 'Lights' : kind==='dynamic_model'?'Dynamic models':kind==='sound'?'3D sounds':kind==='effect'?'Scene effects':
           child.matches('[z-model],[z-fo-model]') ? 'Models' : ''
         if (!label || query) add(child,depth + 1)
         else {
@@ -688,6 +733,7 @@ export function exportScene(frame: Editor) {
 
 export function inspector(frame: Editor, selectedDetails:()=>HTMLElement|null) {
   const element = node('section','inspector scroll')
+  frame.addEventListener('deployment-loaded',()=>render())
   frame.addEventListener('model-loaded',event => {
     if (event.target === frame.systems.selectable.getSelectedEntity()) render()
   })
@@ -704,6 +750,12 @@ export function inspector(frame: Editor, selectedDetails:()=>HTMLElement|null) {
       empty.append(icon(Box),node('strong','','Nothing selected'),node('span','','Select an object in a view or the hierarchy.'))
       element.append(empty)
       return
+    }
+    const source=ownership(el)
+    if(source){
+      const note=node('div','',source.detail)
+      note.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;padding:8px;font-size:12px;color:'+source.color
+      element.append(note)
     }
     const header = node('div','inspect-title')
     header.append(icon(Box),node('strong','',nameOf(el)))
@@ -723,7 +775,7 @@ export function inspector(frame: Editor, selectedDetails:()=>HTMLElement|null) {
           })))
         }
       }
-      element.append(addFlare(el))
+      element.append(creationButton(frame,()=>el,true),environmentInspector(el))
       element.append(button('Load all models',Boxes, () => {
         void previewScene(el,frame.systems.fs)
       },true))
@@ -731,6 +783,8 @@ export function inspector(frame: Editor, selectedDetails:()=>HTMLElement|null) {
     }
     const snapshot = transform(el)
     for (const key of ['position','rotation','scale'] as const) {
+      const spatial=el.components['z-spatial']
+      if(spatial?.data&&(key!=='position'||!location(spatial.data.row)))continue
       if (flareName(el) && key !== 'position') continue
       const axes = node('div','axes')
       axes.append(node('span','axis-name',key === 'rotation' ? 'Rotation' : key))
@@ -746,8 +800,10 @@ export function inspector(frame: Editor, selectedDetails:()=>HTMLElement|null) {
       })
       element.append(axes)
     }
-    if (flareName(el)) element.append(flareInspector(el))
-    else if (el.components['z-trigger']) element.append(triggerDetails(el.components['z-trigger'].data))
+    if(el.components['z-spatial']?.data)element.append(spatialInspector(el,frame))
+    else if (flareName(el)) element.append(flareInspector(el))
+    else if (el.components['z-trigger']?.data.kind===8) element.append(encounterInspector(el))
+    else if (el.components['z-trigger']) element.append(triggerFields(el)??triggerDetails(el.components['z-trigger'].data))
     element.append(button(el.object3D.visible ? 'Hide object' : 'Show object',Eye,() => toggle(el),true))
     const model = el.components['z-model'] ?? el.components['z-fo-model'] ?? el.components['z-world']
     if (model && !el.matches('[dff-model],[bsp-model]')) element.append(button('Load model',FileBox, () => model.handleLoadModel(),true))

@@ -2,6 +2,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.25.3",
     "jszip": "^3.10.1",
+    "markdown-it": "15.1.0",
     "monaco-editor": "^0.52.2",
     "zod": "^3.25.76"
   }

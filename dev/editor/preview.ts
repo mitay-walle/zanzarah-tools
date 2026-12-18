@@ -1,9 +1,10 @@
+import { playableWav } from '../ima-wav'
 import { particleStill } from './effect-renderer'
 import { convert, imageBitmap, isImage, modelTexture } from './images'
 import { describe, option, t } from './locale'
-import { Download, Minus, Plus, RotateCw, X } from 'lucide'
+import { Download, Play, Pause, Minus, Plus, RotateCw, X } from 'lucide'
 import { gizmoColor, readAsset, readBlob, modelPreview } from 'virtual:zanzarah'
-import { button, node } from './ui'
+import { button, icon, node } from './ui'
 
 async function draw(canvas: HTMLCanvasElement, path: string, size = 800) {
   const ctx = canvas.getContext('2d')!
@@ -30,7 +31,7 @@ async function draw(canvas: HTMLCanvasElement, path: string, size = 800) {
   if (/\.wav$/i.test(path)) {
     const blob = await readBlob(path)
     if (blob.size > 16*1024*1024) return t('No visible geometry')
-    const audio = await new OfflineAudioContext(1,1,16000).decodeAudioData(await blob.arrayBuffer())
+    const audio = await new OfflineAudioContext(1,1,16000).decodeAudioData(playableWav(await blob.arrayBuffer()))
     const samples = audio.getChannelData(0)
     ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
     const step = Math.ceil(samples.length/size)
@@ -53,9 +54,11 @@ async function draw(canvas: HTMLCanvasElement, path: string, size = 800) {
     for (const [kind,entries] of [
       ['model_v3',scene.Models_v3?.models],['fo_model_v4',scene.FOModels_v4?.models],
       ['trigger',scene.Triggers?.triggers],['light',scene.Lights?.lights],
+      ['sound',scene['3DSamples_v2']?.samples],['effect',scene.Effects?.effects],
+      ['effect',scene.Effects_v2?.effects],['dynamic_model',scene.DynamicModels?.models],
     ] as const) {
       for (const entry of entries ?? []) {
-        const pos = entry.position ?? (kind === 'light' && Array.isArray(entry._unknownVectors) ? entry._unknownVectors[0] : null)
+        const pos = entry.position ?? entry._unknownVector ?? (Array.isArray(entry._unknownVectors) ? entry._unknownVectors[entry.type==='UnknownEffect13'?2:0] : null)
         if (Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite)) points.push({position:pos.map(Number),kind})
       }
     }
@@ -137,6 +140,51 @@ function zoomArea(canvas:HTMLCanvasElement) {
   return area
 }
 
+export function soundPlayer(path:string){
+  const audio=node('audio')
+  const row=node('div','sound-player')
+  const seek=node('input')
+  seek.type='range'
+  seek.step='any'
+  seek.value='0'
+  describe(seek,'Seek')
+  const clock=node('span')
+  const play=button('Play',Play,()=>{
+    if(audio.paused)void audio.play().catch(error=>{if(audio.isConnected)clock.textContent=error.message})
+    else audio.pause()
+  })
+  const time=(seconds:number)=>audio.duration<10 ? seconds.toFixed(2) :
+    Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0')
+  const refresh=()=>{
+    play.disabled=seek.disabled=!Number.isFinite(audio.duration)
+    seek.max=String(audio.duration||0)
+    seek.value=String(audio.currentTime)
+    clock.textContent=audio.error?t('Audio unavailable'):seek.disabled?'—':time(audio.currentTime)+' / '+time(audio.duration)+(audio.duration<10?' s':'')
+  }
+  audio.onplay=audio.onpause=()=>{
+    play.replaceChildren(icon(audio.paused?Play:Pause))
+    describe(play,audio.paused?'Play':'Pause')
+  }
+  seek.oninput=()=>{audio.currentTime=seek.valueAsNumber}
+  audio.ontimeupdate=audio.ondurationchange=audio.onerror=refresh
+  refresh()
+  row.append(play,seek,clock,audio)
+  void readBlob(path).then(async blob=>{
+    const data=playableWav(await blob.arrayBuffer())
+    if(!audio.isConnected)return
+    const url=URL.createObjectURL(new Blob([data],{type:'audio/wav'}))
+    audio.src=url
+    const watch=new MutationObserver(()=>{
+      if(audio.isConnected)return
+      audio.pause()
+      URL.revokeObjectURL(url)
+      watch.disconnect()
+    })
+    watch.observe(document.body,{subtree:true,childList:true})
+  }).catch(error=>row.replaceWith(String(error)))
+  return row
+}
+
 export function inspectorPreview() {
   const section = node('details','asset-preview')
   const label = node('summary','','Preview')
@@ -151,6 +199,7 @@ export function inspectorPreview() {
     const info = node('small')
     canvas.onclick = () => preview(current)
     section.append(zoomArea(canvas),info)
+    if(/\.wav$/i.test(current))section.append(soundPlayer(current))
     draw(canvas,current).then(result => {
       if (result === t('No visible geometry')) canvas.remove()
       info.textContent = result

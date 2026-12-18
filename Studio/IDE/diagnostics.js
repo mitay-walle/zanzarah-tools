@@ -4,7 +4,8 @@ const path = require('node:path');
 const run = require('node:util').promisify(require('node:child_process').execFile);
 const names = ['LOGFILE.TXT','USERLOG.TXT','NETLOG.TXT','LOGDATA.csv'];
 const game = /^(zanthp|zanzarah)\.exe$/i;
-const folder = root => path.join(root,'System','Logs');
+const folder = root => path.join(root,'System');
+const sources = ['ZanState.log','ZanUI.log','ZZVideo.log','ReShade.log',...names.map(n=>path.join('Logs',n))];
 
 // Vortex owns this journal. It never writes to the game or requires a mod.
 function journal(base) {
@@ -27,10 +28,9 @@ function journal(base) {
     });
     return chain;
   }
-  function launch(root, exe, pid) {
+  function launch(root, exe, pid, onBlocked) {
     const started = Date.now();
     const offsets = new Map();
-    const sources = [...names.map(n=>path.join('Logs',n)), 'ZZVideo.log','ZanState.log','ZanUI.log','ReShade.log'];
     let busy = false, closed = false;
     record('start',{exe,pid,root});
     async function scan(initial) {
@@ -55,6 +55,11 @@ function journal(base) {
             let text = bytes.toString();
             if (text.includes('\ufffd')) text = new TextDecoder('windows-1251').decode(bytes);
             record('output',{name,offset:start,skipped:start-offset,text});
+            if(name==='ZanState.log'&&onBlocked){
+              for(const m of text.matchAll(/event=6 slot=(\d+) load blocked: (?:fairy ([A-F0-9]{8}) saved=(\d+) current=(-?\d+)|unreadable save or fairy table)/g)){
+                onBlocked({slot:Number(m[1])+1,uid:m[2],saved:m[3],current:m[4]});
+              }
+            }
             offsets.set(name,{ino:s.ino,size:start+bytesRead,mtimeMs:s.mtimeMs});
           } finally { await f.close(); }
         } catch (e) {
@@ -321,7 +326,7 @@ function traceKey(trace) {
 async function contexts(file,root,history) {
   const found=new Map();
   if(!file)return found;
-  for(const line of (await tail(file,2*1024*1024).catch(()=>'')||'').split('\n')){
+  for(const journal of [file+'.1',file])for(const line of (await tail(journal,2*1024*1024).catch(()=>'')||'').split('\n')){
     try{
       const data=JSON.parse(line);
       if(data.event==='script-context'&&path.resolve(data.root).toLowerCase()===path.resolve(root).toLowerCase()){found.set(data.trace,data.items);history?.set(data.trace,data.steps);}
@@ -330,7 +335,66 @@ async function contexts(file,root,history) {
   return found;
 }
 
-async function show(api,root,t) {
+// The engine's four legacy files can remain empty. Keep the original live
+// files in System and export separate, identifiable snapshots to Logs.
+const reportHeader='ZanZarah · Vortex\r\n';
+async function writeReport(dir,name,text){
+  const dest=path.join(dir,name);
+  const old=await fs.lstat(dest).catch(e=>{if(e.code!=='ENOENT')throw e;});
+  if(old){
+    if(!old.isFile())throw Error('Invalid log file');
+    const f=await fs.open(dest,'r');
+    try{
+      const head=Buffer.alloc(Buffer.byteLength(reportHeader));
+      await f.read(head,0,head.length,0);
+      if(head.toString()!==reportHeader)throw Error('Invalid log file');
+    }finally{await f.close();}
+    if(name.startsWith('Crash-')&&old.size>=Buffer.byteLength(reportHeader+text+'\r\n'))return;
+  }
+  const temp=dest+'.'+require('node:crypto').randomUUID()+'.tmp';
+  try{
+    await fs.writeFile(temp,reportHeader+text+'\r\n',{flag:'wx'});
+    await fs.rename(temp,dest);
+  }finally{await fs.unlink(temp).catch(()=>{});}
+}
+async function exportLogs(root,t,logger=runtime){
+  const system=folder(root);
+  const recent=await traces(root,0);
+  const history=new Map();
+  const scripts=recent.length?await contexts(logger?.file,root,history):new Map();
+  const reports=[];
+  for(const trace of recent){
+    const key=traceKey(trace);
+    const stamp=trace.date.toISOString().replace(/[:.]/g,'-');
+    const lines=[trace.name+' · '+trace.date.toLocaleString(),'',
+      ...scriptSummary(trace,scripts.get(key),t),'',...commandLines(history.get(key),t),
+      '',t('Technical details'),trace.text];
+    reports.push(['Crash-'+stamp+'-'+key.slice(-8)+'.txt',lines.join('\r\n')]);
+  }
+  for(const name of ['ZanCommands.log',...sources]){
+    const source=path.join(system,name);
+    const value=await tail(source,name==='ZanCommands.log'?8*1024*1024:1024*1024).catch(()=>null);
+    if(!value)continue;
+    const modified=await fs.stat(source).catch(()=>null);
+    if(!modified)continue;
+    reports.push(['Vortex-'+path.basename(name),name+' · '+modified.mtime.toLocaleString()+'\r\n\r\n'+value]);
+  }
+  const primary=path.join(system,'Logs');
+  const fallback=logger?.file&&path.join(path.dirname(logger.file),'Logs');
+  for(const dir of [primary,fallback].filter(Boolean)){
+    try{
+      await fs.mkdir(dir,{recursive:true});
+      if(!(await fs.lstat(dir)).isDirectory())throw Error('Invalid log folder');
+      for(const [name,text] of reports)await writeReport(dir,name,text);
+      return dir;
+    }catch(error){
+      await logger?.record?.('export-error',{dir,code:error.code||error.message});
+      if(dir===fallback||!fallback)throw error;
+    }
+  }
+}
+
+async function show(api,root,t,openPath=file=>require('vortex-api').util.opn(file)) {
   let technical=false;
   for (;;) {
     const lines=[],raw=[];
@@ -363,7 +427,7 @@ async function show(api,root,t) {
         for(const e of records)target.push([e.time,e.app,'#'+e.id,e.module,e.code].filter(Boolean).join(' · '));
       }catch{target.push(t('Windows event log unavailable.'));}
     }
-    if(technical)for(const name of names){
+    if(technical)for(const name of ['ZanCommands.log',...sources]){
       try{
         const value=await tail(path.join(dir,name));
         if(value)raw.push('',name,value);
@@ -374,9 +438,9 @@ async function show(api,root,t) {
       text:technical?t('Latest 4 KB per file')+' · '+dir:t('Crash summary'),
       message:(technical?raw:lines).join('\n'),
     },[{label:toggle},...(current.length?[{label:t('Open command log')}]:[]),{label:t('Open logs folder')},{label:t('Refresh')},{label:t('Close')}]);
-    if(action===t('Open command log')){await require('vortex-api').util.opn(path.join(root,'System','ZanCommands.log'));continue;}
+    if(action===t('Open command log')){await openPath(path.join(root,'System','ZanCommands.log'));continue;}
     if(action===toggle){technical=!technical;continue;}
-    if(action===t('Open logs folder'))await require('vortex-api').util.opn(dir);
+    if(action===t('Open logs folder'))await openPath(await exportLogs(root,t));
     if(action!==t('Refresh'))break;
   }
 }
@@ -396,7 +460,7 @@ async function crashDialog(t,message,trace,event) {
   return result?.response === 0;
 }
 
-function watch(api,active,root,t,open,read=events,readTraces=traces,logger,snapshot) {
+function watch(api,active,root,t,open,read=events,readTraces=traces,logger,snapshot,onBlocked) {
   let duelList;
   let finish;
   let session = 0;
@@ -411,7 +475,7 @@ function watch(api,active,root,t,open,read=events,readTraces=traces,logger,snaps
         const key = Object.keys(after).find(k=>game.test(path.basename(k)));
         const dir = root();
         duelList=dir&&snapshot?Promise.resolve().then(()=>snapshot(dir)).catch(()=>[]):Promise.resolve([]);
-        if (dir && logger) finish = logger.launch(dir,path.basename(key),after[key]?.pid);
+        if (dir && logger) finish = logger.launch(dir,path.basename(key),after[key]?.pid,onBlocked);
       }
       return;
     }
@@ -431,7 +495,7 @@ function watch(api,active,root,t,open,read=events,readTraces=traces,logger,snaps
         const hits = native.length ? native : await read(since,dir);
         logger?.record('crash-check',{since,traces:native.map(v=>v.name),events:native.length ? [] :
           hits.map(({app,id,module,code})=>({app,id,module,code}))});
-        if (!hits.length || !relevant()) return;
+        if(!relevant())return;
         for(const trace of native){
           if(!(trace.date instanceof Date))continue;
           const items=duelFault(trace.text)?await launched||[]:[];
@@ -439,7 +503,10 @@ function watch(api,active,root,t,open,read=events,readTraces=traces,logger,snaps
           trace.summary=[...scriptSummary(trace,items,t),...commandLines(steps,t)];
           await logger?.record('script-context',{root:dir,trace:traceKey(trace),items,steps});
         }
-        if(!relevant())return;
+        // Save the matching launch context first. Export failures must not
+        // suppress a native crash notification.
+        if(logger?.file)await exportLogs(dir,t,logger).catch(()=>{});
+        if(!hits.length||!relevant())return;
         const message = native.length ? t('ZanZarah recorded a crash.') : t('Windows recorded a ZanZarah crash or hang.');
         api.sendNotification({ type:'warning', id:'zanzarah-crash',
           message,
@@ -451,4 +518,4 @@ function watch(api,active,root,t,open,read=events,readTraces=traces,logger,snaps
     },6000);
   });
 }
-module.exports = { commands, commandLines, duelSources, scriptSummary, traceKey, contexts, timeline, traceHint, journal, runtime, watch, show, tail, events, traces };
+module.exports = { exportLogs, commands, commandLines, duelSources, scriptSummary, traceKey, contexts, timeline, traceHint, journal, runtime, watch, show, tail, events, traces };

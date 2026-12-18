@@ -217,6 +217,103 @@ for(const [id,delta] of [['up',-1],['down',1],['remove',0]])$(id).onclick=()=>ch
  const a=p.children,i=a.indexOf(sel);if(i+delta<0||i+delta>=a.length)return
  a.splice(i,1);if(delta)a.splice(i+delta,0,sel);else sel=p
 })
+// The native label parser uses the first digit as a font-relative slot.
+async function iconReference(){
+ const d=document.createElement('dialog')
+ d.className='inline-icons'
+ d.setAttribute('aria-label','UI Kit icon reference')
+ d.innerHTML=`<header><strong>UI Kit · Inline icons</strong><button type="button">Close</button></header>
+ <p>Native game text · first digit = font slot, remaining digits = frame. Click a tile to copy its code.</p>
+ <div class="icon-filter"><select aria-label="Base font"></select><select aria-label="Atlas"><option value="">All atlases</option></select><input type="search" aria-label="Find icon" placeholder="Code, item or atlas"></div>
+ <output aria-live="polite">Reading game bitmaps…</output><div class="icon-grid"></div>
+ <footer>In Window Designer use an icon or item control with sheet and index. Braces are for native game labels.</footer>`
+ const [font,atlas]=d.querySelectorAll('select'),search=d.querySelector('input'),grid=d.querySelector('.icon-grid'),status=d.querySelector('output')
+ d.querySelector('button').onclick=()=>d.close()
+ d.onclose=()=>d.remove()
+ d.onkeydown=e=>e.stopPropagation()
+ ;(mount?$('props').getRootNode():document.body).append(d)
+ d.showModal()
+ const labels={
+  INF000:['Heart','Star','Cards','Question','Sparkles','Arrow','Happy','Smile','Neutral','Sad','Poison','Fire','Lightning','Burst','Ice','Orb','Corner','Filled dot','Empty dot','Edge'],
+  LOG000:['Funatics','THQ'],
+  FSP000:['Green orb','Purple orb','Spacer','Green arrow','Purple arrow','Warning','Purple disc','Kick / Red orb','Orange orb','Green disc','Down','Up','Down','Up','Purple disc','Left','Left','Warning','Purple square','Green square'],
+  CLS000:['None','Nature','Air','Water','Light','Energy','Mental','Stone','Ice','Fire','Dark','Chaos','Metal','Neutral']
+ }
+ labels.CLS001=labels.CLS000
+ async function pixels(data){
+  const img=new Image()
+  img.src='data:image/bmp;base64,'+data
+  await img.decode()
+  const c=document.createElement('canvas')
+  c.width=img.naturalWidth;c.height=img.naturalHeight
+  const ctx=c.getContext('2d')
+  ctx.drawImage(img,0,0)
+  return ctx.getImageData(0,0,c.width,c.height)
+ }
+ async function frames({texture,mask}){
+  const pic=await pixels(texture),alpha=mask&&await pixels(mask)
+  const {width:w,height:h,data}=pic
+  if(alpha&&(alpha.width!==w||alpha.height!==h))throw Error('Mismatched mask')
+  const result=[]
+  let left=0
+  for(let x=0;x<w;x++){
+   if(!(data[x*4]|data[x*4+1]|data[x*4+2]))continue
+   const c=document.createElement('canvas')
+   c.width=x-left+1;c.height=h-1
+   const ctx=c.getContext('2d'),out=ctx.createImageData(c.width,c.height)
+   let visible=false
+   for(let y=1;y<h;y++)for(let u=left;u<=x;u++){
+    const src=(y*w+u)*4,dst=((y-1)*c.width+u-left)*4
+    out.data.set(data.subarray(src,src+3),dst)
+    out.data[dst+3]=alpha?alpha.data[src]:255
+    if(out.data[dst+3])visible=true
+   }
+   ctx.putImageData(out,0,0)
+   result.push({canvas:c,visible})
+   left=x+1
+  }
+  return result
+ }
+ try{
+  const {sheets,slots,items,warnings}=await template('inline-icons')
+  labels.ITM000=items
+  const images={}
+  for(const [name,sheet] of Object.entries(sheets)){
+   try{images[name]=await frames(sheet)}catch{warnings.push(name+' unreadable')}
+  }
+  if(!d.open)return
+  slots.forEach((_,i)=>font.add(new Option('FNT00'+i,i)))
+  font.value='2'
+  function render(){
+   const q=search.value.trim().toLowerCase(),code=q.match(/^\{?(\d)(\d{1,3})\}?$/)
+   grid.replaceChildren()
+   slots[font.value].forEach((name,slot)=>{
+    if(!name||!images[name]||(atlas.value&&atlas.value!==name))return
+    images[name].forEach(({canvas,visible},index)=>{
+     const token='{'+slot+String(index).padStart(name==='LOG000'||(name==='INF000'&&index>=17)?3:2,'0')+'}'
+     const label=visible?labels[name]?.[index]||'Frame '+index:'Transparent'
+     if(code?Number(code[1])!==slot||Number(code[2])!==index:!([name,label,token].join(' ').toLowerCase().includes(q)))return
+     const tile=btn(grid,'',async()=>{
+      try{await navigator.clipboard.writeText(token);status.textContent='Copied '+token+' · '+name+' / '+index}
+      catch{status.textContent='Copy manually: '+token}
+     })
+     tile.title=token+' · '+name+' / '+index+' · '+label+' · '+sheets[name].source+' ×'+sheets[name].scale
+     const tag=document.createElement('b'),caption=document.createElement('span'),id=document.createElement('small')
+     tag.textContent=token;caption.textContent=label;id.textContent=name+' / '+index
+     tile.append(canvas,tag,caption,id)
+    })
+   })
+   status.textContent=[grid.childElementCount+' frames',...warnings].join(' · ')
+  }
+  function refresh(){
+   atlas.length=1
+   for(const name of slots[font.value])if(name&&images[name])atlas.add(new Option(name+' ('+images[name].length+') ×'+sheets[name].scale,name))
+   render()
+  }
+  font.onchange=refresh;atlas.onchange=search.oninput=render;refresh();search.focus()
+ }catch(err){status.textContent='Cannot read game icons. '+err.message}
+}
+btn(tools,'Icons',iconReference)
 const createLayout=btn(tools,'New',()=>load({type:'window',width:480,height:360,pad:24,children:[]}))
 const saveLayout=btn(tools,'Export JSON ↓',()=>{
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(root,null,2)]));a.download='Overview.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)

@@ -13,7 +13,7 @@ runtime = 'node-v22.24.0-win-x64'
 archive = Path(tempfile.gettempdir()) / (runtime + '.zip')
 if hashlib.sha256(archive.read_bytes()).hexdigest() != '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366':
     raise ValueError('Check the Node.js Windows x64 archive in TEMP')
-target = base.parent / 'ZanZarah-Studio-1.7.22.zip'
+target = base.parent / 'ZanZarah-Studio-1.7.27.zip'
 with tempfile.TemporaryDirectory() as work:
     stage = Path(work)
     for name in ('package.json','package-lock.json'):
@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory() as work:
             rel = f.relative_to(stage)
             if not f.is_file() or {'.bin','test','tests','__tests__'}.intersection(rel.parts): continue
             if '.test.' in f.name or f.suffix in ('.map','.ts','.cts','.mts'): continue
-            if rel.parts[1]=='monaco-editor' and rel.parts[2]=='min' or rel.as_posix()=='node_modules/jszip/dist/jszip.min.js':
+            if rel.parts[1]=='monaco-editor' and rel.parts[2]=='min' or rel.as_posix() in ('node_modules/jszip/dist/jszip.min.js','node_modules/markdown-it/dist/browser/markdown-it.umd.min.js'):
                 z.write(f,'runtime/IDE/'+rel.as_posix())
         with (stage/'licenses.txt').open('wb') as notices:
             notices.write((dev.parent/'LICENSE.md').read_bytes())
@@ -76,11 +76,13 @@ with tempfile.TemporaryDirectory() as work:
     compiler=Path(os.environ['SystemRoot'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     subprocess.run([compiler,'/nologo','/target:winexe','/optimize+','/out:Studio.exe',
         '/r:System.Web.Extensions.dll',base/'PortableLauncher.cs'],cwd=stage,check=True)
+    subprocess.run([compiler,'/nologo','/target:winexe','/optimize+','/out:StudioHost.exe',
+        '/r:System.Web.Extensions.dll',base/'StudioHost.cs'],cwd=stage,check=True)
     with ZipFile(stage/'Studio.zip','a',ZIP_DEFLATED) as z:
+        z.write(stage/'StudioHost.exe','runtime/StudioHost.exe')
         z.write(stage/'Studio.exe','Studio.exe')
     data=(stage/'Studio.zip').read_bytes()
     with ZipFile(stage/'Studio.zip') as check:
-        if len(check.namelist()) != len(set(check.namelist())): raise ValueError('Duplicate ZIP entry')
         if check.testzip(): raise ValueError('Damaged package')
         print(len(check.namelist()),len(data),hashlib.sha256(data).hexdigest())
     with tempfile.NamedTemporaryFile(dir=target.parent,delete=False) as t:

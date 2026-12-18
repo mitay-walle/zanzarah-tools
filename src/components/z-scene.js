@@ -29,6 +29,14 @@ AFRAME.registerComponent('z-scene', {
       ));
       scene.Triggers = { triggers };
     }
+    for (const [section, key] of [['DynamicModels','models'],['Lights','lights'],['3DSamples_v2','samples'],['Effects','effects'],['Effects_v2','effects']]) {
+      if (!scene[section]) continue;
+      const objects = Array.from(this.el.children, el => el.components['z-spatial'])
+        .filter(c => c && c.data.section === section);
+      if (objects.length || this.el.hasAttribute('data-spatial')) {
+        scene[section] = { [key]: objects.map(c => c.record()) };
+      }
+    }
     return scene;
   },
 });

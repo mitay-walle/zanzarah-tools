@@ -1,51 +1,14 @@
 
-import { Sun } from 'lucide'
-import { placeFlare, projectFlare } from 'virtual:zanzarah'
-import { edit, history, type Entity } from './history'
+import { projectFlare } from 'virtual:zanzarah'
+import { edit, type Entity } from './history'
 import { imageBitmap } from './images'
-import { editable } from './scene'
-import { node, button } from './ui'
+import { node } from './ui'
 import { option, t } from './locale'
 
 export function flareName(el:Entity) {
   const data = el.components?.['z-trigger']?.data
   if (data?.kind === 35) return t(Number(data.params[0]) === 0 ? 'Sun flare' : 'Lens flare')+' #'+data.id
   return ''
-}
-
-export function addFlare(root:Entity) {
-  return button('Add lens flare',Sun,() => {
-    const sceneId = root.id
-    const event = new CustomEvent<{camera?:object}>('flare-camera',{detail:{},bubbles:true})
-    root.dispatchEvent(event)
-    if (!event.detail.camera) return
-    const position = placeFlare(root.object3D,event.detail.camera)
-    const used = new Set(Array.from(root.querySelectorAll<Entity>('[z-trigger]'),child =>
-      Number(child.components['z-trigger']!.data.id)))
-    let id = Math.max(0,...used)+1
-    if (id > 0xffffffff) {
-      id = 1
-      while (used.has(id)) id++
-    }
-    const current = () => document.getElementById(sceneId) as Entity
-    const mount = () => {
-      const child = editable({'z-entity':{type:'trigger'},'z-trigger':{
-        type:'UnknownTrigger2',kind:35,id:String(id),params:[0,200,200,200],
-        _unknownFlag:0,_unknownString:'',position:[...position],rotation:[0,0,1],
-      }}) as Entity
-      child.dataset.newFlare = String(id)
-      child.addEventListener('loaded',() => {
-        if (child.isConnected) child.sceneEl.systems.selectable.select(child)
-      },{once:true})
-      current().append(child)
-    }
-    mount()
-    history.record({label:t('Add lens flare'),redo:mount,undo() {
-      const parent = current()
-      parent.sceneEl.systems.selectable.select(parent)
-      parent.removeChild(parent.querySelector('[data-new-flare="'+id+'"]')!)
-    }})
-  },true)
 }
 
 // SCN trigger 35. Layout follows the zzio LensFlare reference.

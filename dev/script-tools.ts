@@ -10,6 +10,8 @@ export function scriptTools():Plugin {
   for(const name of ['index.html','studio-theme.css','reference.js','app.js','style.css','mod.css','language.js','native.js','designer.css','commands.json','Healing.zan.json','LICENSE-zzio.txt']){
     files.set(name,resolve(root,name))
   }
+  files.set('markdown-it.js',resolve(root,'node_modules/markdown-it/dist/browser/markdown-it.umd.min.js'))
+  files.set('LICENSE-markdown-it.txt',resolve(root,'node_modules/markdown-it/LICENSE'))
   files.set('jszip.min.js',resolve(root,'node_modules/jszip/dist/jszip.min.js'))
   files.set('LICENSE-jszip.txt',resolve(root,'node_modules/jszip/LICENSE.markdown'))
   files.set('LICENSE-monaco.txt',resolve(root,monaco,'LICENSE'))

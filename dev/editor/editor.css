@@ -429,3 +429,28 @@ input[type=range]::-moz-range-progress { height:2px; background:var(--accent) }
 
 .trigger-details { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:5px 12px }
 .trigger-details dd { margin:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+
+.encounter-fields {display:grid;gap:6px;min-width:0;color:var(--text)}
+.encounter-fields label {display:grid;grid-template-columns:40% minmax(0,1fr);align-items:center}
+.encounter-fields :is(input,select) {min-width:0;width:100%;padding:5px;background:var(--bg);color:var(--text)}
+dialog.encounter-fields {background:var(--panel);border:0;width:min(460px,90vw);box-shadow:0 10px 40px #0008;padding:18px}
+dialog.encounter-fields:not([open]) {display:none}
+
+.scene-create{width:min(390px,94vw);max-height:90vh;padding:14px;color:var(--text);background:var(--panel);border:0;box-shadow:0 12px 42px #0008}
+.scene-create[open],.scene-create .object-options{display:grid;gap:6px;min-width:0}
+.scene-create::backdrop{background:#0005}
+.scene-create [hidden]{display:none!important}
+.scene-create strong{display:flex;align-items:center;justify-content:space-between}
+.scene-create :is(select,input){width:100%;min-width:0;background:var(--bg);color:var(--text);padding:6px}
+.scene-create .object-options button{justify-content:flex-start;padding:5px 9px}
+.scene-create output{color:#ef8779}
+.sound-player{display:flex;align-items:center;gap:7px;height:26px;width:100%;min-width:0}
+.sound-player button{width:26px;height:26px;padding:5px;flex:none}
+.sound-player input[type=range]{flex:1;min-width:0;width:0;margin:0}
+.sound-player span{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.spatial-fields select{width:100%;min-width:0}
+.spatial-fields .property select{margin-left:auto;width:61%}
+.spatial-fields details{margin-block:5px}
+.spatial-fields summary{cursor:pointer;padding:6px;background:var(--hover)}
+.spatial-fields canvas{display:block;max-width:100%;margin:8px auto}
+.spatial-fields small{display:block;overflow-wrap:anywhere}

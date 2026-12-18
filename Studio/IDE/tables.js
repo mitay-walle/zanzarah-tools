@@ -32,9 +32,9 @@ function message(text,error=false){
   $('status').textContent=text
   $('status').className=error?'error':''
 }
-async function request(op){
+async function request(op,next){
   const res=await fetch('/tables/api',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({op,mode,lang,revision:state?.revision,changes:op==='save'?[...changes.values()]:undefined})})
+    body:JSON.stringify({op,mode,lang,revision:state?.revision,changes:op==='save'?[...changes.values()]:undefined,...next})})
   if(!res.ok)throw Error('Studio server returned '+res.status)
   const data=await res.json()
   if(data.error)throw Error(data.error)
@@ -51,13 +51,14 @@ function restoreSaved(){
   changes.clear()
   for(const c of saved?.changes||[])changes.set(c.db+'-'+c.uid+'-'+c.key,c)
 }
-function saveDatabase(){
+function saveDatabase(next=databaseDraft()){
   if(localStorage.getItem(databaseKey)!==(saved?JSON.stringify(saved):null))
     throw Error('The active project changed. Reopen Database before saving.')
-  const next=changes.size?{lang,revision:state.revision,changes:[...changes.values()]}:null
   if(next)localStorage.setItem(databaseKey,JSON.stringify(next))
   else localStorage.removeItem(databaseKey)
   saved=next
+  restoreSaved()
+  mountAddedRows()
   message('Saved to local mod project')
 }
 function controls(){
@@ -101,6 +102,8 @@ function loadTables(){
       button.onclick=()=>choose(Number(id))
       $('tabs').append(button)
     }
+    if(mode==='game')addDeckTab()
+    mountAddedRows()
     choose(db)
     if(window.frameElement?.pendingRecord)showRecord(...window.frameElement.pendingRecord)
     message(mode==='campaign'?'Campaign':saved?'Loaded project edits':localStorage.getItem(databaseKey)?'Project edits belong to another language or game revision.':'')
@@ -109,7 +112,7 @@ function loadTables(){
 function showRecord(n,uid,key){
  const host=window.frameElement
  if(!state){host.pendingRecord=[n,uid,key];return}
- delete host.pendingRecord
+ if(host)delete host.pendingRecord
  if(mode!=='game'||!state.tables[n]?.index.has(uid)){
   message('This script belongs to the installed game database.',true)
   return
@@ -123,6 +126,12 @@ function showRecord(n,uid,key){
 }
 if(window.frameElement)window.frameElement.showRecord=showRecord
 function choose(n){
+  viewingDecks=false
+  $('deckKind').hidden=$('newOpponent').hidden=true
+  $('raw').disabled=false
+  document.querySelector('main').classList.remove('deck-view')
+  $('newFairy').hidden=n!==1||mode!=='game'
+  $('simulate').hidden=![1,5].includes(n)
   column=1;db=n;selected=null;page=0;sort='';direction=1
   $('query').value=''
   Array.from($('tabs').children).forEach((b,i)=>b.classList.toggle('selected',i+1===db))
@@ -176,6 +185,7 @@ function readable(r,k){
     const name=display(actor,'name')
     return /[\p{L}\p{N}]/u.test(name)?name:get(actor,'internalName')||String(v)
   }
+  if(k==='cardId'&&r.created)return 'Vortex'
   if(k==='cardId')return (['Item','Spell','Fairy'][(v>>>8)&255]||'Card')+' '+(v>>>16)
   if(/^level\d$/.test(k)){
     const types=[v>>>8&15,v>>>4&15,v&15].filter(Boolean).map(className)
@@ -197,18 +207,36 @@ function cellFields(k){
 }
 function markValue(el,r,keys,resolveText=false){
   const sources=new Set()
+  const ru=localStorage.getItem('zz.language')==='ru'
+  const current=mode==='campaign'?'Campaign':projectScope==='local'?(ru?'Текущий мод':'Current mod'):projectScope
+  let conflict=false,own=false
+  function inspect(table,row,key){
+    if(!row)return
+    const origin=state.fieldOrigins?.[table+'-'+row.uid+'-'+key]
+    const authors=origin?.ids??(row.modKeys?.includes(key)?[state.tables[table].mod]:[])
+    const local=row.created||changes.has(table+'-'+row.uid+'-'+key)
+    const matches=id=>projectScope!=='local'&&id===projectScope
+    if(authors.some(id=>!matches(id))&&(local||origin?.conflict&&authors.some(matches)))conflict=true
+    for(const id of authors){
+      if(matches(id))own=true
+      sources.add(id==='__merged.root'?(ru?'Развёрнутые моды':'Deployed mods'):id)
+    }
+    if(local){own=true;sources.add(current)}
+  }
   for(const key of keys){
-    if(r.modKeys?.includes(key))sources.add(state.tables[db].mod)
-    if(edited(r.uid,key))sources.add(mode==='campaign'?'Campaign edit':'Local mod project')
-    if(!resolveText)continue
-    const ref=get(r,key)?.uid
-    if(!ref)continue
-    if(state.tables[2].index.get(ref)?.modKeys?.includes('text'))sources.add(state.tables[2].mod)
-    if(changes.has('2-'+ref+'-text'))sources.add('Local mod project')
+    inspect(db,r,key)
+    const ref=resolveText&&get(r,key)?.uid
+    if(ref)inspect(2,state.tables[2].index.get(ref),'text')
   }
   el.classList.toggle('mod-value',!!sources.size)
-  if(sources.size)el.title='Changed by '+[...sources].join(' · ')
-  else el.removeAttribute('title')
+  if(sources.size){
+    el.dataset.origin=conflict?'conflict':own?'current':'other'
+    const title=conflict?(ru?'Конфликт модов: ':'Mod conflict: '):(ru?'Изменено модом: ':'Changed by mod: ')
+    el.title=title+[...sources].join(', ')
+  }else{
+    delete el.dataset.origin
+    el.removeAttribute('title')
+  }
 }
 const symbols={
  Nature:'M3 17L12 8M5 15Q0 5 17 2Q17 18 5 15Z',
@@ -335,9 +363,15 @@ function rowModel(r){
 }
 function iconCell(r,visibleKeys=new Set([...$('head').querySelectorAll('[data-key]')].flatMap(th=>cellFields(th.dataset.key)))){
   const cell=node('td','','icon')
-  const hidden=Object.keys(r.types).filter(k=>!visibleKeys.has(k)&&(r.modKeys?.includes(k)||edited(r.uid,k)))
+  const hidden=Object.keys(r.types).filter(k=>!visibleKeys.has(k)&&(r.modKeys?.includes(k)||edited(r.uid,k)||state.fieldOrigins?.[keyOf(r.uid,k)]))
   markValue(cell,r,hidden)
   if(hidden.length)cell.title+=' · '+hidden.map(label).join(', ')
+  if(r.created&&db===1){
+    const pic=node('img')
+    pic.src='data:image/png;base64,'+saved.portraits[r.uid];pic.alt=display(r,'name')
+    cell.append(pic)
+    return cell
+  }
   const model=db===5||db===6?rowModel(r):null
   const card=model?links.meshes.get(model):db===2?links.owners.get(r.uid):get(r,'cardId')
   if(!model&&(!Number.isInteger(card)||card<0))return cell
@@ -450,6 +484,7 @@ function editCell(){
   input.focus({preventScroll:true});input.scrollIntoView({block:'nearest'});input.select?.()
 }
 $('rows').onkeydown=e=>{
+  if(viewingDecks)return
   if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return
   const index=visible.indexOf(selected)
   switch(e.key){
@@ -470,9 +505,10 @@ $('editor').onkeydown=e=>{
   if(e.key==='Escape'){e.preventDefault();focusCell(visible.indexOf(selected))}
 }
 $('query').onkeydown=e=>{
-  if(e.key==='ArrowDown'&&visible.length){e.preventDefault();focusCell(0,1)}
+  if(!viewingDecks&&e.key==='ArrowDown'&&visible.length){e.preventDefault();focusCell(0,1)}
 }
 function draw(keepEditor=false){
+  if(viewingDecks&&state)return drawDecks()
   if(!state)return
   links=spriteLinks()
   const rows=state.tables[db].rows
@@ -491,7 +527,7 @@ function draw(keepEditor=false){
       if(Number(table)===db)changed.add(uid)
     }
     const patch=JSON.parse(localStorage.getItem(scope+'.merge')||'null')?.database
-    for(const row of patch?.add||[])if(row.db===db)changed.add(row.uid)
+    for(const row of [...patch?.add||[],...saved?.add||[]])if(row.db===db)changed.add(row.uid)
   }
   visible=rows.filter(r=>(!$('only').checked||changed.has(r.uid))&&
     (!q||searchable.some(k=>readable(r,k).toLowerCase().includes(q)||string(get(r,k)).toLowerCase().includes(q))))
@@ -676,7 +712,8 @@ function worldKeys(){
  if(model&&!model.startsWith('spell:'))keys.set('mesh:'+model,'Model')
  const card=get(selected,'cardId')
  if(Number.isInteger(card)){
-  const id=card>>>16,type=(card>>>8)&255
+  const id=selected.created?'@'+selected.uid:card>>>16,type=selected.created?2:(card>>>8)&255
+  const matchesCard=value=>selected.created?value===id:Number(value)===id
   if(db===4)keys.set('item:'+id,'Pickup')
   if(db===1)attackGroups.forEach((group,i)=>{
    if(group.includes(id))keys.set('encounter:'+i,'Possible wild encounter')
@@ -687,15 +724,16 @@ function worldKeys(){
     for(const line of string(script).split(/\r?\n/)){
      const [cmd,a,b,c]=line.trim().split('.')
      const key='npc:'+npc.uid
-     if(Number(b)===type&&Number(c)===id&&Number(a)>0){
+     if(Number(b)===type&&matchesCard(c)&&Number(a)>0){
       if(cmd==='givePlayerCards'||cmd==='1')keys.set(key,'NPC reward')
       if(cmd==='setupGambling'||cmd==='B')keys.set(key,'Possible gambling prize')
      }
      if(db===3&&(cmd==='('||cmd==='spell')&&Number(c)===id)keys.set(key,'NPC spell')
      if(db!==1)continue
-     if((cmd==="'"||cmd==='wizform')&&Number(b)===id)keys.set(key,'NPC deck')
+     if(cmd==='tradingWizform'&&b===selected.uid)keys.set(key,'Merchant')
+     if((cmd==="'"||cmd==='wizform')&&matchesCard(b))keys.set(key,'NPC deck')
      if(cmd==='W'||cmd==='defaultWizForm'){
-      if(Number(a)===id)keys.set(key,'NPC deck')
+      if(matchesCard(a))keys.set(key,'NPC deck')
       if(Number(a)<0&&attackGroups[Number(b)]?.includes(id))keys.set(key,'Possible wild encounter')
      }
      if((cmd==='n'||cmd==='defaultDeck')&&deckGroups[Number(a)]?.includes(id))keys.set(key,'Possible NPC deck')
@@ -750,6 +788,17 @@ function inspector(){
   $('title').textContent=r?(display(r,'name')||r.row.internalName||state.tables[db].name):'No matching records'
   if(!r)return
   $('title').append(node('small',r.uid))
+  if(db===1&&mode==='game'){
+    const place=node('button',fairyText('Fairy assignments','Феи NPC'))
+    place.id='placeFairy'
+    place.onclick=()=>$('deckTab').click()
+    $('editor').append(place)
+  }
+  if(r.created&&db===1){
+    const edit=node('button',fairyText('Edit fairy','Изменить фею'))
+    edit.onclick=()=>openFairy(r)
+    $('editor').append(edit)
+  }
   const levels=node('details'),advanced=node('details')
   levels.append(node('summary','Spell progression'))
   advanced.append(node('summary','Technical fields'))
@@ -760,6 +809,7 @@ function inspector(){
     const chooseClass=isClass(key)&&!$('raw').checked
     const input=document.createElement(chooseClass?'select':type==='script'||['text','Russian','English'].includes(key)?'textarea':'input')
     input.id='field-'+key
+    if(r.created&&db===1&&['cardId','name','info','mesh','class'].includes(key))input.disabled=true
     caption.htmlFor=input.id
     if(type==='script')input.className='script'
     if(input.tagName==='TEXTAREA')input.rows=type==='script'?7:4
@@ -843,8 +893,13 @@ function inspector(){
 $('save').onclick=()=>task(async()=>{
   message('Validating changes…')
   if(mode==='game'&&!changes.size)return saveDatabase()
-  const result=await request('save')
-  if(mode==='game')return saveDatabase()
+  const next=mode==='game'?databaseDraft():undefined
+  const result=await request('save',next)
+  if(mode==='game'){
+    saveDatabase(next)
+    draw()
+    return
+  }
   for(const c of changes.values())state.tables[c.db].index.get(c.uid).row[c.key]=c.value
   state.revision=result.revision
   changes.clear();draw()
@@ -871,6 +926,7 @@ window.addEventListener('storage',e=>{
 })
 window.onbeforeunload=e=>{if(dirty()||busy){e.preventDefault();e.returnValue=true}}
 window.onkeydown=e=>{
+  if(viewingDecks||document.querySelector('dialog.studio-fairy[open]'))return
   if($('worldPicker').open){
     if(e.key==='Escape'){e.preventDefault();$('worldPicker').close()}
     return
@@ -887,8 +943,12 @@ window.onkeydown=e=>{
     focusCell(visible.indexOf(selected)+(e.key==='ArrowDown'?1:-1))
   }
 }
-window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$('save').click()}})
+window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(!document.querySelector('dialog.studio-fairy[open]'))$('save').click()}})
 if(location.search==='?campaign')$('mode').value='campaign'
 else if(localStorage.getItem(databaseKey))$('lang').value=JSON.parse(localStorage.getItem(databaseKey)).lang
+$('newFairy').textContent=fairyText('+ New fairy','+ Создать фею')
+$('newFairy').onclick=()=>openFairy()
+$('simulate').textContent=fairyText('Simulate','Симуляция')
+$('simulate').onclick=openSimulations
 loadTables()
 loadSprites().catch(error=>console.warn('Card previews unavailable',error))

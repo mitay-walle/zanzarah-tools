@@ -14,6 +14,53 @@ export { gizmoColor }
 export { CommonPaths } from 'utils/paths'
 export { AFRAME }
 
+AFRAME.registerComponent('z-spatial',{
+  dependencies:['z-entity'],
+  schema:{section:{type:'string'},row:{type:'string'}},
+  init(){
+    const row=this.data.row
+    this.point=row.position||row._unknownVector||row._unknownVectors?.[row.type==='UnknownEffect13'?2:0]
+    if(this.point)this.el.object3D.position.fromArray(this.point)
+    this.refresh=this.refresh.bind(this)
+    this.el.addEventListener('stateadded',this.refresh)
+    this.el.addEventListener('stateremoved',this.refresh)
+    this.refresh()
+  },
+  record(){
+    const row=structuredClone(this.data.row)
+    const point=row.position||row._unknownVector||row._unknownVectors?.[row.type==='UnknownEffect13'?2:0]
+    if(point)this.el.object3D.position.toArray(point)
+    return row
+  },
+  clear(){
+    const range=this.el.getObject3D('range')
+    if(range){
+      range.geometry.dispose()
+      range.material.dispose()
+      this.el.removeObject3D('range')
+    }
+  },
+  refresh(){
+    this.clear()
+    const {row,section}=this.data
+    const T=AFRAME.THREE
+    if(row.color)this.el.getObject3D('marker').material.color.fromArray(row.color)
+    if(!this.el.is('selected'))return
+    const radius=section==='3DSamples_v2'?new Float32Array(new Uint32Array([row._unknownInts[1]]).buffer)[0]:row._unknownFloat
+    if(!Number.isFinite(radius)||radius<=0)return
+    const mesh=new T.Mesh(new T.SphereBufferGeometry(radius,16,10),new T.MeshBasicMaterial({
+      color:row.color?new T.Color().fromArray(row.color):0x60ceca,wireframe:true,transparent:true,opacity:.18,depthWrite:false
+    }))
+    mesh.userData.editorOverlay=true
+    this.el.setObject3D('range',mesh)
+  },
+  remove(){
+    this.el.removeEventListener('stateadded',this.refresh)
+    this.el.removeEventListener('stateremoved',this.refresh)
+    this.clear()
+  }
+})
+
 export async function backdropScene(url) {
   const T = AFRAME.THREE
   const scene = new T.Scene()
@@ -459,10 +506,20 @@ export function particleViewport(canvas, decode, vertexShader, fragmentShader, s
   }
 }
 
-export function placeFlare(root,camera) {
+export function placementPoint(root,camera,surface) {
   root.updateMatrixWorld(true)
   camera.updateMatrixWorld(true)
-  return root.worldToLocal(camera.localToWorld(new AFRAME.THREE.Vector3(0,0,-5))).toArray()
+  const T=AFRAME.THREE
+  if(surface){
+    const world=root.el?.querySelector('[z-world]')?.getObject3D('mesh')
+    if(world){
+      const ray=new T.Raycaster()
+      ray.setFromCamera(new T.Vector2(0,0),camera)
+      const hit=ray.intersectObject(world,true)[0]
+      if(hit)return root.worldToLocal(hit.point).toArray()
+    }
+  }
+  return root.worldToLocal(camera.localToWorld(new T.Vector3(0,0,-5))).toArray()
 }
 
 export function projectFlare(entity,camera,world) {

@@ -21,7 +21,7 @@ for(const [name,desc,key] of [
  ['analyze_script','Check dot syntax, arguments, labels, dialogue and compile to raw instructions.','source'],
  ['validate_script_mod','Compile a version 1 .zan.json string in memory and report changed native tables.','source'],
  ['lookup_dialogue','Look up localized dialogue by hexadecimal UID.','query'],
- ['ui_overview','Read the deployed Modding Tools Overview layout.']
+ ['ui_overview','Read the deployed Modding Foundation Overview layout.']
 ]){
  server.tool(name,desc,key?{[key]:z.string().max(250000)}:{},async a=>({content:[{type:'text',text:JSON.stringify(require('./tools.cjs').run(name,a))}]}))
 }
